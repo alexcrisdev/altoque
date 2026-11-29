@@ -135,6 +135,11 @@ la posición en el navegador, globo de saludo, chat con preguntas sugeridas, `ar
 Escape para cerrar, «reducir movimiento» y celular de 360 px (se asoma desde el borde).
 Usa una `clavePosicion` distinta por rol. Solo manda a la IA los últimos 10 mensajes.
 
+Opcional (US-152): `plegable={{ clave: "altoque:toqui-plegado:<rol>" }}` pliega las guías de arriba
+(«📋 Guías») y las preguntas sugeridas («💡 Preguntas sugeridas»). Están desplegadas hasta la primera
+pregunta y luego plegadas; tocar una pregunta sugerida la envía y pliega su fila; la elección de la
+persona se recuerda en el navegador. Hoy solo lo usa el admin; sin la opción, Toqui se ve como siempre.
+
 ## 4. Reglas de la IA en AlToque
 
 1. **La IA propone y la persona confirma.** Nada se guarda ni se cobra solo porque lo dijo
