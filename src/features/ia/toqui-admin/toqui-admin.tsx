@@ -1,6 +1,8 @@
 import { Toqui } from "@/components/toqui";
 import { obtenerSesion } from "../../auth/sesion";
 import { preguntarAToquiAdmin } from "./actions";
+import { AYUDAS_ADMIN } from "../tutoriales-admin/ayudas";
+import { configGuiaAdmin } from "../tutoriales-admin/tutoriales";
 
 // US-152: Toqui en todas las pantallas del admin, solo para OWNER y ADMIN.
 export const SALUDO_TOQUI_ADMIN = "¡Hola! Soy Toqui. Pregúntame cómo va tu restaurante.";
@@ -24,6 +26,7 @@ export async function ToquiAdmin() {
       sugerencias={SUGERENCIAS_TOQUI_ADMIN}
       descripcion="Te explico cómo va tu restaurante"
       clavePosicion="altoque:toqui-posicion:admin"
+      guia={configGuiaAdmin(AYUDAS_ADMIN)} // US-154: tutoriales, bienvenida, primeros pasos y lupa
     />
   );
 }
