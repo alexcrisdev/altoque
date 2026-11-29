@@ -37,7 +37,13 @@ export function NavegacionPanel({ area, paneles = [] }: { area: Panel; paneles?:
           })}
         </ul>
       </nav>
-      {otrosPaneles.length > 0 && <nav aria-label="Cambiar de panel" className="selector-paneles p-1">
+      {/* US-169: «Equipo» no es una 6.ª pestaña: va al pie del menú, en «Mi restaurante». */}
+      {area === "admin" && <nav aria-label="Mi restaurante" className="mi-restaurante p-1">
+        <Link href="/admin/equipo" aria-current={pathname.startsWith("/admin/equipo") ? "page" : undefined} className="enlace-panel">
+          <span aria-hidden="true">⚙ </span>Mi restaurante <span aria-hidden="true">→</span> Equipo
+        </Link>
+      </nav>}
+      {otrosPaneles.length > 0 &&<nav aria-label="Cambiar de panel" className="selector-paneles p-1">
         <ul className="flex flex-wrap gap-1">
           {otrosPaneles.map((panel) => <li key={panel}>
             <Link href={`/${panel}`} className="enlace-panel">Ir a {NOMBRE_PANEL[panel]}</Link>
