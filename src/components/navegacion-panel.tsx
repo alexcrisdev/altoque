@@ -7,7 +7,9 @@ import { Marca } from "./marca";
 
 // US-106: cada panel muestra solo sus propios destinos.
 const destinos: Record<Panel, readonly (readonly [string, string])[]> = {
-  admin: [["/admin", "Resumen"], ["/admin/mesas", "Mesas y QR"], ["/admin/productos", "Productos"], ["/admin/stock", "Stock del día"], ["/admin/para-llevar", "Para llevar"], ["/admin/pedidos", "Pedidos"], ["/admin/cuentas", "Cuentas y pagos"], ["/admin/reportes", "Reportes"]],
+  // US-157: 5 pestañas. Stock del día vive en Productos y Para llevar en Mesas y QR (las rutas viejas
+  // redirigen en next.config.ts). Reportes se abre desde el Dashboard hasta US-155.
+  admin: [["/admin", "Dashboard"], ["/admin/mesas", "Mesas y QR"], ["/admin/productos", "Productos"], ["/admin/pedidos", "Pedidos"], ["/admin/cuentas", "Cuentas y pagos"]],
   mesero: [["/mesero", "Mesas y pedidos"], ["/mesero/pedido", "Pedido asistido"]],
   caja: [["/caja", "Cuentas y mesas"]],
   cocina: [["/cocina", "Tablero de pedidos"]],

@@ -25,9 +25,11 @@ test("US-156: el dueño autocompleta, revisa lo sugerido, pone precio y guarda",
   await page.goto("/login");
   await iniciarSesion(page, "dueno");
   await page.goto("/admin/productos");
-  await page.getByRole("link", { name: /Platos de fondo/ }).click();
+  // US-157: ya no hay tarjetas de categoría; «+ Nuevo producto» abre el formulario en un panel
+  // y la categoría la sugiere Autocompletar (o la elige el dueño).
+  await page.getByRole("button", { name: "+ Nuevo producto" }).click();
 
-  const formulario = page.locator("section", { has: page.getByRole("heading", { name: "Nuevo producto" }) });
+  const formulario = page.getByRole("dialog", { name: "Nuevo producto" });
   await formulario.getByLabel("Nombre").fill(NOMBRE);
   await formulario.getByRole("button", { name: /Autocompletar/ }).click();
 

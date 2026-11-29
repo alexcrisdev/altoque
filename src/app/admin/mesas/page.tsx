@@ -5,7 +5,6 @@ import { requerirPanel } from "@/features/auth/sesion";
 import { Suspense } from "react";
 import {
   Boton,
-  BotonEnlace,
   EncabezadoPantalla,
   Insignia,
   MensajeEstado,
@@ -24,6 +23,9 @@ import { FormularioNuevaMesa } from "./formulario-nueva-mesa";
 import { FormularioFormaMesa } from "./formulario-forma-mesa";
 import { QrGuardado } from "./qr-guardado";
 import { PlanoMostrador } from "./plano-mostrador";
+import { FormularioParaLlevar } from "./formulario-para-llevar";
+import { MesasEnVivo } from "@/features/plano-mesas/mesas-en-vivo";
+import { ActualizacionAutomatica } from "@/components/actualizacion-automatica";
 import "./zonas.css";
 
 type Mostrador = Awaited<ReturnType<typeof obtenerPanelMesasAdmin>>["mostradores"][number];
@@ -81,10 +83,13 @@ function ControlesMesa({ mesa }: { mesa: { id: string; activa: boolean; tieneQrA
 
 async function PanelMesas({ searchParams }: Pick<PageProps<"/admin/mesas">, "searchParams">) {
   await requerirPanel("admin"); // US-106
-  const { vista } = await searchParams;
+  const { vista, abrir } = await searchParams;
   const anterior = vista === "anterior";
   const enMostrador = vista === "mostrador";
-  const { restauranteId, locales, mesas, mostradores, plano } = await obtenerPanelMesasAdmin(!anterior && !enMostrador);
+  const { restauranteId, locales, mesas, mostradores, plano, paraLlevar } = await obtenerPanelMesasAdmin(!anterior && !enMostrador);
+  // US-157: /admin/para-llevar redirige aquí con ?abrir=opciones (abre la ficha en «Más opciones»).
+  const abrirOpciones = enMostrador && abrir === "opciones";
+  const datosPedidos = [paraLlevar.pideNombre && "nombre", paraLlevar.pideTelefono && "teléfono"].filter(Boolean).join(" y ") || "ningún dato obligatorio";
   const porId = new Map(mesas.map(mesa => [mesa.id, mesa]));
   const planoPorId = new Map(plano.map(mesa => [mesa.id, mesa]));
   return (
@@ -122,6 +127,11 @@ async function PanelMesas({ searchParams }: Pick<PageProps<"/admin/mesas">, "sea
             titulo="No hay mesas registradas."
           />
         ) : !anterior ? (
+          // US-157: «Mesas en vivo» junto al plano (abajo en celular). Se actualiza cada 30 s.
+          <>
+          <ActualizacionAutomatica segundos={30} />
+          <div className="mesas-con-vivo grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_17rem]">
+          <div className="min-w-0">
           <PlanoMesas restauranteId={restauranteId} puedeEditar mesas={plano.map(m => ({
             ...m, href: null, qr: porId.get(m.id)?.tieneQrActivo ? "QR activo" : "Sin QR",
           }))} detalles={Object.fromEntries(mesas.map(mesa => [mesa.id, <div key={mesa.id} className="grid gap-2">
@@ -137,6 +147,10 @@ async function PanelMesas({ searchParams }: Pick<PageProps<"/admin/mesas">, "sea
               </div>
             </details>
           </div>]))} />
+          </div>
+          <MesasEnVivo mesas={plano} />
+          </div>
+          </>
         ) : (
           <ul className="grid gap-4 lg:grid-cols-2">
             {mesas.map((mesa) => (
@@ -196,6 +210,7 @@ async function PanelMesas({ searchParams }: Pick<PageProps<"/admin/mesas">, "sea
         <p className="mt-2 text-sm text-texto-suave">
           {enMostrador ? "El cliente escanea el código del local y hace su pedido para llevar." :
             "Un QR por local. El cliente lo escanea en caja y pide sin ocupar una mesa."}
+          {" "}Hoy se le pide: <strong className="text-texto">{datosPedidos}</strong>.
         </p>
 
         <div className="mt-4">
@@ -205,14 +220,19 @@ async function PanelMesas({ searchParams }: Pick<PageProps<"/admin/mesas">, "sea
               titulo="No hay mostradores para mostrar."
             />
           ) : enMostrador ? (
-            <PlanoMostrador estaciones={mostradores.map(m => ({
+            <PlanoMostrador abrirAlInicio={abrirOpciones} estaciones={mostradores.map(m => ({
               id: m.localId, local: m.local, activo: m.tieneQrActivo,
               controles: <div key={m.localId} className="grid gap-3">
                 {m.qr && <details className="plano-opciones">
                   <summary>Ver QR</summary><QrGuardado {...m.qr} etiqueta={`mostrador ${m.local}`} />
                 </details>}
-                <details className="plano-opciones" open={!m.tieneQrActivo} data-tour="qr-mostrador">
-                  <summary>Gestionar QR</summary><ControlesMostrador mostrador={m} />
+                {/* US-157: QR del mostrador y datos para llevar (antes /admin/para-llevar). */}
+                <details className="plano-opciones" open={!m.tieneQrActivo || abrirOpciones}>
+                  <summary data-tour="mas-opciones-mostrador">Más opciones</summary>
+                  <div className="grid gap-4">
+                    <ControlesMostrador mostrador={m} />
+                    <FormularioParaLlevar config={paraLlevar} />
+                  </div>
                 </details>
               </div>,
             }))} />
@@ -242,6 +262,7 @@ async function PanelMesas({ searchParams }: Pick<PageProps<"/admin/mesas">, "sea
               ))}
             </ul>
           )}
+          {anterior && <div className="mt-4"><FormularioParaLlevar config={paraLlevar} /></div>}
         </div>
       </section>}
     </>
@@ -250,17 +271,10 @@ async function PanelMesas({ searchParams }: Pick<PageProps<"/admin/mesas">, "sea
 
 export default function MesasPage({ searchParams }: PageProps<"/admin/mesas">) {
   return (
-    <main id="contenido-principal" className="mx-auto w-full max-w-3xl px-4 py-6 sm:px-6">
-      <div className="mb-4">
-        <BotonEnlace
-          href="/admin"
-          variante="fantasma"
-        >
-          ← Panel administrador
-        </BotonEnlace>
+    <main id="contenido-principal" className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6">
+      <div data-tour="pantalla-mesas">
+        <EncabezadoPantalla titulo="Mesas y códigos QR" subtitulo="El plano del salón, el estado de cada mesa en vivo y el QR del mostrador para llevar." />
       </div>
-
-      <div data-tour="pantalla-mesas"><EncabezadoPantalla titulo="Mesas y códigos QR" /></div>
 
       <Suspense
         fallback={

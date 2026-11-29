@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import {
   Boton,
+  BotonEnlace,
   EncabezadoPantalla,
   MensajeEstado,
   Tarjeta,
@@ -29,13 +30,15 @@ async function AdminPanel() {
       <EncabezadoPantalla
         titulo="Panel administrador"
         subtitulo="La jornada en vivo, la actividad y los próximos pasos de tu restaurante."
-        acciones={
+        acciones={<>
+          {/* US-157: Reportes salió del menú; se abre desde aquí hasta que US-155 lo una al Dashboard. */}
+          <BotonEnlace href="/admin/reportes" variante="secundario">Ver reportes</BotonEnlace>
           <form action={cerrarSesion}>
             <Boton type="submit" variante="secundario" className="boton-cerrar-sesion">
               Cerrar sesión
             </Boton>
           </form>
-        }
+        </>}
       />
 
       <section aria-labelledby="panel-vivo-titulo" className="space-y-3">

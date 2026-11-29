@@ -184,7 +184,7 @@ export function FormularioProducto({
             className="min-h-11 w-full min-w-0 rounded-xl border border-borde bg-superficie p-2 text-texto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-marca"
           />
         </label>
-        <div className="grid gap-1">
+        <div className="grid gap-1" data-tour={tour("categoria-producto")}>
         <label className="grid gap-1">
           <Etiqueta sugerido={sugeridos.includes("categoriaId")}>Categoría</Etiqueta>
           <select

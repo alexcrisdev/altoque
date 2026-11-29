@@ -1,32 +1,28 @@
 import { Suspense } from "react";
-import Link from "next/link";
-import { requerirRol } from "@/features/auth/sesion";
-import { listarPedidosAdmin } from "@/features/pedidos/pedidos-admin";
-import { PedidosAdminVista } from "@/features/pedidos/pedidos-admin-vista";
+import { EncabezadoPantalla, MensajeEstado } from "@/components/ui";
+import { requerirPanel } from "@/features/auth/sesion";
+import { listarPedidosPeriodo } from "@/features/pedidos/pedidos-admin";
+import { PedidosLista } from "@/features/pedidos/pedidos-lista";
+import { armarFilas, leerPeriodo, rangoPeriodo } from "@/features/pedidos/pedidos-lista-logica";
 
-async function ListaPedidosAdmin() {
-  const sesion = await requerirRol(["OWNER", "ADMIN"]);
-  const restauranteId = sesion.membresias.find((m) => m.rol === "OWNER" || m.rol === "ADMIN")!.restaurantId;
-  const pedidos = await listarPedidosAdmin(restauranteId);
-
-  return (
-    <main id="contenido-principal" className="mx-auto w-full max-w-6xl p-6">
-      <Link href="/admin" className="inline-flex min-h-11 items-center rounded-lg text-sm text-marca underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-marca">← Panel administrador</Link>
-      <h1 className="mt-4 text-3xl font-bold">Pedidos recientes</h1>
-      <p className="mt-2 text-texto-suave">Últimos 30 pedidos del restaurante.</p>
-      {pedidos.length === 0 ? (
-        <p className="mt-8 rounded-lg border p-5">Todavía no hay pedidos.</p>
-      ) : (
-        <PedidosAdminVista pedidos={pedidos} />
-      )}
-    </main>
-  );
+// US-157: todos los pedidos del período (Hoy por defecto) en una lista compacta.
+async function ListaPedidos({ searchParams }: Pick<PageProps<"/admin/pedidos">, "searchParams">) {
+  const { restauranteId } = await requerirPanel("admin"); // restaurante de la sesión, nunca del navegador
+  const periodo = leerPeriodo((await searchParams).periodo);
+  const { desde, hasta } = rangoPeriodo(periodo, new Date());
+  const { pedidos, pagos, boletas, recortado } = await listarPedidosPeriodo(restauranteId, desde, hasta);
+  return <PedidosLista key={periodo} filas={armarFilas(pedidos, pagos, boletas)} periodo={periodo} recortado={recortado} />;
 }
 
-export default function PedidosAdminPage() {
+export default function PedidosAdminPage({ searchParams }: PageProps<"/admin/pedidos">) {
   return (
-    <Suspense fallback={<main id="contenido-principal" role="status" aria-busy="true" className="p-6">Cargando pedidos…</main>}>
-      <ListaPedidosAdmin />
-    </Suspense>
+    <main id="contenido-principal" className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6">
+      <div data-tour="pantalla-pedidos">
+        <EncabezadoPantalla titulo="Pedidos" subtitulo="Los pedidos del restaurante. Toca uno para ver su detalle, su historial y su boleta." />
+      </div>
+      <Suspense fallback={<MensajeEstado tipo="cargando" titulo="Cargando pedidos…" />}>
+        <ListaPedidos searchParams={searchParams} />
+      </Suspense>
+    </main>
   );
 }
