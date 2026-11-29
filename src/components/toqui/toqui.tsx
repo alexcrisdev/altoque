@@ -3,7 +3,8 @@
 // US-151: Toqui, el asistente animado de AlToque, listo para cualquier rol (admin, cliente,
 // mesero, cocina, caja). Se arrastra, saluda y abre un chat. NO llama a Claude por sí solo:
 // recibe `responder`, una acción de servidor de cada HU que usa preguntarAClaude.
-import { useCallback, useEffect, useId, useRef, useState, type CSSProperties, type FormEvent } from "react";
+import { useCallback, useEffect, useEffectEvent, useId, useRef, useState, type CSSProperties, type FormEvent } from "react";
+import { EVENTO_ABRIR_TOQUI } from "./abrir";
 import { Boton } from "@/components/ui";
 import { PersonajeToqui } from "./personaje";
 import { useCerrarDialogoAlOcultar } from "../../lib/cerrar-dialogo-al-ocultar";
@@ -146,6 +147,14 @@ export function Toqui({
     setSaludando(null);
     setAbierto(true);
   }
+
+  // US-155: otro botón de la pantalla puede pedir abrir el chat (evento del navegador).
+  const alPedirAbrir = useEffectEvent(() => { if (!abierto) abrirChat(); });
+  useEffect(() => {
+    const escuchar = () => alPedirAbrir();
+    window.addEventListener(EVENTO_ABRIR_TOQUI, escuchar);
+    return () => window.removeEventListener(EVENTO_ABRIR_TOQUI, escuchar);
+  }, []);
 
   // Al tocarlo saluda y luego abre el chat. Con «reducir movimiento» abre directo.
   function tocar() {
