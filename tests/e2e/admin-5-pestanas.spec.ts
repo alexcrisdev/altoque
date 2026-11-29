@@ -74,10 +74,14 @@ test("US-157: desde Mesas y QR se guarda la configuración del mostrador", async
   await ficha.getByRole("button", { name: "Guardar", exact: true }).click();
   await expect(ficha.getByText("Configuración guardada.")).toBeVisible();
 
-  // Restaura la configuración.
+  // Restaura la configuración. Espera la respuesta del servidor: el mensaje del primer guardado
+  // sigue en pantalla y, sin esperar, la prueba terminaba antes de restaurar (quedaba activado).
   await ficha.getByRole("checkbox", { name: "Teléfono obligatorio" }).setChecked(antes);
+  const respuesta = page.waitForResponse((r) => r.request().method() === "POST" && r.url().includes("/admin/mesas"));
   await ficha.getByRole("button", { name: "Guardar", exact: true }).click();
-  await expect(ficha.getByText("Configuración guardada.")).toBeVisible();
+  await respuesta;
+  await page.goto("/admin/mesas?vista=mostrador&abrir=opciones");
+  await expect(page.getByRole("checkbox", { name: "Teléfono obligatorio" })).toBeChecked({ checked: antes });
 });
 
 test("US-157: en Pedidos se filtra por estado y mesa y se abre el detalle en un panel", async ({ page, pedido }) => {
