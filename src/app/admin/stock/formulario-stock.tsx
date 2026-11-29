@@ -101,6 +101,8 @@ export function FormularioStock({
             <Boton
               type="button"
               variante="secundario"
+              data-tour="rellenar-stock"
+              data-ayuda="rellenar-stock"
               onClick={() => setRelleno((actual) =>
                 rellenarStockConPrediccion(actual, sugerencias)
               )}
@@ -138,6 +140,7 @@ export function FormularioStock({
             return (
               <li
                 key={campo.productoId}
+                data-tour="stock-producto"
                 className="grid items-center gap-3 rounded-xl border border-borde bg-superficie p-4 sm:grid-cols-[minmax(0,1fr)_10rem]"
               >
                 <div className="min-w-0 space-y-2">
@@ -149,7 +152,7 @@ export function FormularioStock({
                     Vendidos hoy: {campo.vendidos}
                   </p>
 
-                  <p className="text-sm">
+                  <p className="text-sm" data-ayuda={sugerencia ? "sugerencia-stock" : undefined}>
                     {sugerencia ? (
                       <>
                         Sugerencia:{" "}
@@ -191,7 +194,7 @@ export function FormularioStock({
                   )}
                 </div>
 
-                <label className="grid gap-1 text-sm font-medium">
+                <label className="grid gap-1 text-sm font-medium" data-ayuda="unidades-hoy">
                   Unidades de hoy
                   <input
                     name="cantidad"
@@ -228,7 +231,7 @@ export function FormularioStock({
         </ul>
 
         <div className="barra-guardar-stock">
-          <Boton type="submit" className="w-fit">
+          <Boton type="submit" className="w-fit" data-tour="guardar-stock">
             {pendiente ? "Guardando…" : "Guardar"}
           </Boton>
         </div>

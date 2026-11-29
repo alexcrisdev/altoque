@@ -1,7 +1,10 @@
 "use server";
 
 import { obtenerSesion } from "../../auth/sesion";
+import { buscarPorClaves } from "../../../components/toqui/tutorial/logica";
 import { preguntarAClaude } from "../claude";
+import { elegirTutorialConClaude } from "../elegir-tutorial";
+import { TUTORIALES_ADMIN } from "../tutoriales-admin/tutoriales";
 import { esModoSimulado, MENSAJE_NO_DISPONIBLE, type MensajeIA, type RespuestaIA } from "../reglas";
 import { embeberTextos } from "../vectorial/embeber";
 import { buscarFragmentos, indexarComentariosPendientes } from "../vectorial/fragmentos";
@@ -16,7 +19,10 @@ import { armarMensajes, armarMensajesCon, MAX_TOKENS_TOQUI_ADMIN, MENSAJE_SIN_PE
 // US-152: Toqui del administrador (métricas). US-153: también opiniones y manual (base vectorial).
 // Una sola llamada a Claude por pregunta.
 
-export type RespuestaToquiAdmin = RespuestaIA | { ok: false; codigo: "FORBIDDEN"; motivo: string };
+export type RespuestaToquiAdmin =
+  | RespuestaIA
+  | (Extract<RespuestaIA, { ok: true }> & { tutorial: string }) // US-154: Toqui ofrece «Guíame»
+  | { ok: false; codigo: "FORBIDDEN"; motivo: string };
 
 const RESPUESTA_SIMULADA_BASE = "Respuesta simulada de Toqui (modo prueba: no se buscó en la base vectorial ni se llamó a Claude).";
 
@@ -33,6 +39,15 @@ export async function preguntarAToquiAdmin(mensajes: MensajeIA[]): Promise<Respu
 
   const uso = { restauranteId: membresia.restaurantId, usuarioId: sesion.usuario.id };
   const fuente = elegirFuente(pregunta.texto);
+
+  // US-154: «¿cómo hago…?» → primero palabras clave (gratis); si no hay coincidencia, Claude elige
+  // SOLO un id de la lista fija. Si es «ninguno», sigue el manual de US-153.
+  if (fuente === "MANUAL") {
+    const tutorial = buscarPorClaves(pregunta.texto, TUTORIALES_ADMIN)?.id
+      ?? await elegirTutorialConClaude(pregunta.texto, TUTORIALES_ADMIN, { ...uso, funcion: "toqui-tutorial" });
+    if (tutorial) return { ok: true, texto: "Tengo un tutorial para eso.", tutorial, tokens: { entrada: 0, salida: 0 }, simulada: false };
+  }
+
   if (fuente !== "METRICAS") return responderConBaseVectorial(historial, fuente, uso);
 
   let fotoJson: string;

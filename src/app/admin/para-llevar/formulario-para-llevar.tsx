@@ -16,6 +16,7 @@ export function FormularioParaLlevar({ config }: { config: ConfigParaLlevar }) {
   return (
     <form action={accion} className="mt-6 grid gap-4 rounded-xl border p-4">
       <p className="font-semibold">Datos que se le piden al cliente en un pedido para llevar</p>
+      <div className="grid gap-4" data-tour="datos-para-llevar" data-ayuda="datos-para-llevar">
       <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-xl border border-borde px-3 py-2 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-marca">
         <input type="checkbox" name="pideNombre" defaultChecked={config.pideNombre} className="h-5 w-5 accent-marca" />
         Nombre obligatorio
@@ -24,6 +25,7 @@ export function FormularioParaLlevar({ config }: { config: ConfigParaLlevar }) {
         <input type="checkbox" name="pideTelefono" defaultChecked={config.pideTelefono} className="h-5 w-5 accent-marca" />
         Teléfono obligatorio
       </label>
+      </div>
       <p className="text-sm text-texto-suave">
         Si un dato no es obligatorio, el cliente igual puede dejarlo si quiere.
       </p>
@@ -32,6 +34,7 @@ export function FormularioParaLlevar({ config }: { config: ConfigParaLlevar }) {
         tamano="propio"
         esquina="sm"
         cargando={pendiente}
+        data-tour="guardar-para-llevar"
         className="justify-self-start px-4 py-2 font-semibold"
       >
         {pendiente ? "Guardando…" : "Guardar"}

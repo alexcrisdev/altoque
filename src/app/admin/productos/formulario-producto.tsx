@@ -56,6 +56,8 @@ export function FormularioProducto({
   const [avisoIa, setAvisoIa] = useState<{ tipo: "ok" | "error"; texto: string } | null>(null);
   const [pensando, iniciarAutocompletar] = useTransition();
   const id = useId();
+  // US-154: solo el formulario de producto NUEVO lleva las marcas del tutorial «Crear un producto».
+  const tour = (objetivo: string) => (producto ? undefined : objetivo);
   const categoriaElegida = categorias.find((categoria) => categoria.id === campos.categoriaId);
   const conAlcohol = categoriaElegida?.name === CATEGORIA_CON_ALCOHOL;
   const tragos = textoTragosEstandar(Number(campos.ml), Number(campos.porcentajeAlcohol.replace(",", ".")));
@@ -155,9 +157,11 @@ export function FormularioProducto({
             value={nombre}
             onChange={(evento) => setNombre(evento.target.value)}
             aria-describedby={`${id}-ia`}
+            data-tour={tour("nombre-producto")}
             className={`${CLASE_CAMPO.replace("min-w-0", "min-w-48")} flex-1`}
           />
           <Boton type="button" variante="secundario" cargando={pensando} disabled={nombre.trim().length < 2}
+            data-tour={tour("autocompletar")} data-ayuda="autocompletar"
             onClick={autocompletar} className="shrink-0">
             <span aria-hidden="true">✨</span> {pensando ? "Pensando…" : "Autocompletar"}
           </Boton>
@@ -176,6 +180,7 @@ export function FormularioProducto({
             inputMode="decimal"
             required
             defaultValue={producto?.price.toFixed(2) ?? ""}
+            data-tour={tour("precio-producto")}
             className="min-h-11 w-full min-w-0 rounded-xl border border-borde bg-superficie p-2 text-texto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-marca"
           />
         </label>
@@ -232,6 +237,7 @@ export function FormularioProducto({
           </p>
         </fieldset>
       )}
+      <div className="grid gap-4" data-tour={tour("campos-sugeridos")}>
       <label className="grid gap-1">
         <Etiqueta sugerido={sugeridos.includes("descripcion")}>Descripción</Etiqueta>
         <textarea name="descripcion" value={campos.descripcion} onChange={(evento) => cambiarCampo("descripcion", evento.target.value)} className={CLASE_CAMPO} rows={2} />
@@ -241,7 +247,7 @@ export function FormularioProducto({
         <textarea name="ingredientes" value={campos.ingredientes} onChange={(evento) => cambiarCampo("ingredientes", evento.target.value)} className={CLASE_CAMPO} rows={2} />
       </label>
       <div className="grid gap-2">
-        <label className="grid gap-1">
+        <label className="grid gap-1" data-ayuda="alergenos">
           Alérgenos (separados por comas)
           <input name="alergenos" value={alergenos} onChange={(evento) => setAlergenos(evento.target.value)} className={CLASE_CAMPO} />
         </label>
@@ -262,6 +268,7 @@ export function FormularioProducto({
             </div>
           </div>
         )}
+      </div>
       </div>
       <div className="grid gap-1">
         <label htmlFor={`${id}-foto`}>Foto desde tu equipo</label>
@@ -306,7 +313,7 @@ export function FormularioProducto({
           : <ImagenProducto src={imagen} nombre="Vista previa del producto" className="h-20 w-24 rounded-lg" />}
         <p id={producto ? `imagen-ayuda-${producto.id}` : "imagen-ayuda-nuevo"} className="text-xs text-texto-suave">Imagen opcional. Pega un enlace HTTPS directo a una foto. Si dejas el campo vacío o la imagen no carga, se mostrará una referencia. Guarda los cambios para actualizar la carta.</p>
       </div>
-      <Boton type="submit" tamano="propio" cargando={pendiente} className="px-4 py-3 font-semibold">
+      <Boton type="submit" tamano="propio" cargando={pendiente} className="px-4 py-3 font-semibold" data-tour={tour("crear-producto")}>
         {pendiente ? "Guardando…" : producto ? "Guardar cambios" : "Crear producto"}
       </Boton>
       {estado.mensaje && (

@@ -91,9 +91,9 @@ async function PanelMesas({ searchParams }: Pick<PageProps<"/admin/mesas">, "sea
     <>
       {anterior ? <FormularioNuevaMesa locales={locales} /> : (
         <div className="zonas-cabecera">
-          <nav aria-label="Zona de atención" className="zonas-selector">
+          <nav aria-label="Zona de atención" className="zonas-selector" data-ayuda="zonas">
             <Link href="/admin/mesas" scroll={false} aria-current={!enMostrador ? "page" : undefined}>Salón</Link>
-            <Link href="/admin/mesas?vista=mostrador" scroll={false} aria-current={enMostrador ? "page" : undefined}>Mostrador</Link>
+            <Link href="/admin/mesas?vista=mostrador" scroll={false} data-tour="zona-mostrador" aria-current={enMostrador ? "page" : undefined}>Mostrador</Link>
           </nav>
           <Link className="zonas-anterior" href="/admin/mesas?vista=anterior">Vista anterior</Link>
         </div>
@@ -111,7 +111,7 @@ async function PanelMesas({ searchParams }: Pick<PageProps<"/admin/mesas">, "sea
             <Link scroll={false} className="zonas-anterior" href="/admin/mesas">Ver mapa 3D</Link>
           ) : (
             <details className="alta-mesa ml-auto max-w-full">
-              <summary className="ml-auto min-h-11 w-fit rounded-xl border border-borde bg-superficie px-3 py-2.5 text-sm font-semibold text-marca-hover hover:bg-marca-suave">Agregar mesa</summary>
+              <summary data-tour="agregar-mesa" data-ayuda="agregar-mesa" className="ml-auto min-h-11 w-fit rounded-xl border border-borde bg-superficie px-3 py-2.5 text-sm font-semibold text-marca-hover hover:bg-marca-suave">Agregar mesa</summary>
               <FormularioNuevaMesa locales={locales} />
             </details>
           )}
@@ -126,11 +126,11 @@ async function PanelMesas({ searchParams }: Pick<PageProps<"/admin/mesas">, "sea
             ...m, href: null, qr: porId.get(m.id)?.tieneQrActivo ? "QR activo" : "Sin QR",
           }))} detalles={Object.fromEntries(mesas.map(mesa => [mesa.id, <div key={mesa.id} className="grid gap-2">
             {mesa.qr && <details className="plano-opciones">
-              <summary>Ver QR</summary>
+              <summary data-tour="ver-qr">Ver QR</summary>
               <QrGuardado {...mesa.qr} etiqueta={`mesa ${mesa.numero}`} />
             </details>}
             <details className="plano-opciones">
-              <summary>Más opciones</summary>
+              <summary data-tour="mas-opciones-mesa">Más opciones</summary>
               <div className="grid gap-4">
                 <FormularioFormaMesa mesaId={mesa.id} forma={planoPorId.get(mesa.id)?.forma} sillas={planoPorId.get(mesa.id)?.sillas} />
                 <ControlesMesa mesa={mesa} />
@@ -211,7 +211,7 @@ async function PanelMesas({ searchParams }: Pick<PageProps<"/admin/mesas">, "sea
                 {m.qr && <details className="plano-opciones">
                   <summary>Ver QR</summary><QrGuardado {...m.qr} etiqueta={`mostrador ${m.local}`} />
                 </details>}
-                <details className="plano-opciones" open={!m.tieneQrActivo}>
+                <details className="plano-opciones" open={!m.tieneQrActivo} data-tour="qr-mostrador">
                   <summary>Gestionar QR</summary><ControlesMostrador mostrador={m} />
                 </details>
               </div>,
@@ -260,7 +260,7 @@ export default function MesasPage({ searchParams }: PageProps<"/admin/mesas">) {
         </BotonEnlace>
       </div>
 
-      <EncabezadoPantalla titulo="Mesas y códigos QR" />
+      <div data-tour="pantalla-mesas"><EncabezadoPantalla titulo="Mesas y códigos QR" /></div>
 
       <Suspense
         fallback={

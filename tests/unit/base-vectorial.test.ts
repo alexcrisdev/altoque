@@ -250,19 +250,49 @@ describe("preguntarAToquiAdmin con opiniones y manual", () => {
   });
 
   it("manual: busca en el manual (sin indexar opiniones)", async () => {
-    await preguntarAToquiAdmin([{ rol: "usuario", texto: "¿Cómo genero el QR de una mesa?" }]);
+    // US-154: antes del manual, el clasificador de tutoriales responde «ninguno».
+    m.crear.mockResolvedValueOnce(respuestaClaude(JSON.stringify({ tutorial: "ninguno" })));
+    await preguntarAToquiAdmin([{ rol: "usuario", texto: "¿Cómo imprimo la boleta?" }]);
     expect(m.rpc).not.toHaveBeenCalledWith("comentarios_sin_indexar_ia", expect.anything());
     expect(m.rpc).toHaveBeenCalledWith("buscar_fragmentos_ia", expect.objectContaining({ p_fuente: "MANUAL" }));
-    expect(m.crear.mock.calls[0][0].messages.at(-1).content).toContain("MANUAL DE ALTOQUE");
+    expect(m.crear.mock.calls.at(-1)![0].messages.at(-1).content).toContain("MANUAL DE ALTOQUE");
+  });
+
+  it("US-154: «¿cómo hago…?» de un tutorial ofrece «Guíame» sin buscar en el manual", async () => {
+    expect(await preguntarAToquiAdmin([{ rol: "usuario", texto: "¿Cómo genero el QR de una mesa?" }]))
+      .toMatchObject({ ok: true, tutorial: "generar-qr" }); // por palabras clave: gratis
+    expect(m.crear).not.toHaveBeenCalled();
+    expect(m.rpc).not.toHaveBeenCalledWith("buscar_fragmentos_ia", expect.anything());
+
+    m.crear.mockResolvedValueOnce(respuestaClaude(JSON.stringify({ tutorial: "verificar-yape" })));
+    expect(await preguntarAToquiAdmin([{ rol: "usuario", texto: "¿Cómo reviso que un cliente sí me pagó?" }]))
+      .toMatchObject({ ok: true, tutorial: "verificar-yape" }); // sin palabras clave: elige Claude
+    expect(m.reservarConsulta).toHaveBeenCalledWith(expect.objectContaining({ funcion: "toqui-tutorial" }));
+    expect(m.crear.mock.calls[0][0].output_config.format.schema.properties.tutorial.enum).toContain("ninguno");
+  });
+
+  it("US-154: las instrucciones del clasificador traen los ejemplos y son fijas (en caché)", async () => {
+    m.crear.mockResolvedValue(respuestaClaude(JSON.stringify({ tutorial: "generar-qr" })));
+    await preguntarAToquiAdmin([{ rol: "usuario", texto: "¿Cómo hago para que mis clientes pidan desde su celular en la mesa?" }]);
+    await preguntarAToquiAdmin([{ rol: "usuario", texto: "¿Cómo pongo cuántos platos tengo hoy?" }]);
+    const [primera, segunda] = m.crear.mock.calls.map(([p]) => p.system[0]);
+    expect(primera.text).toContain("código para las mesas");
+    expect(primera.text).toContain("cómo pongo cuántos platos tengo hoy");
+    expect(primera.text).not.toContain("celular en la mesa?"); // la pregunta va en el mensaje, no en las instrucciones
+    expect(segunda).toEqual(primera);
+    expect(primera.cache_control).toEqual({ type: "ephemeral" });
   });
 
   it("sin fragmentos parecidos: respuesta fija y NO se llama a Claude", async () => {
     m.rpc.mockImplementation((nombre: string) => Promise.resolve(nombre === "buscar_fragmentos_ia" ? { data: [], error: null } : { data: [], error: null }));
     expect(await preguntarAToquiAdmin([{ rol: "usuario", texto: "¿Qué dicen de la limpieza?" }]))
       .toMatchObject({ ok: true, texto: SIN_COMENTARIOS });
+    m.crear.mockResolvedValueOnce(respuestaClaude(JSON.stringify({ tutorial: "ninguno" })));
     expect(await preguntarAToquiAdmin([{ rol: "usuario", texto: "¿Cómo imprimo la boleta?" }]))
       .toMatchObject({ ok: true, texto: SIN_MANUAL });
-    expect(m.crear).not.toHaveBeenCalled();
+    // US-154: solo se llamó al clasificador de tutoriales (barato), no para responder.
+    expect(m.crear).toHaveBeenCalledTimes(1);
+    expect(m.crear.mock.calls[0][0].system[0].text).toContain("clasificador de tutoriales");
   });
 
   it("si indexar falla, igual busca con lo que ya hay", async () => {

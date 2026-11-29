@@ -1,0 +1,57 @@
+/* US-154: tutorial guiado de Toqui y modo «¿Qué es esto?». Usa los colores de globals.css. */
+.toqui-flotante[data-oculto="true"] { visibility: hidden; }
+.tour-bloqueo { position: fixed; z-index: 70; } /* transparente: solo impide tocar fuera del resaltado */
+.tour-foco {
+  position: fixed; z-index: 71; pointer-events: none; border-radius: .875rem;
+  box-shadow: 0 0 0 4px var(--color-acento), 0 0 0 200vmax rgb(16 46 70 / .62);
+}
+.tour-unidad {
+  position: fixed; left: 0; top: 0; z-index: 72; display: flex; align-items: flex-end; gap: .5rem;
+  width: min(22rem, calc(100vw - 1rem));
+}
+.tour-unidad:focus { outline: none; }
+.tour-unidad:focus-visible .tour-globo { outline: 3px solid var(--color-marca); outline-offset: 2px; }
+.tour-globo {
+  min-width: 0; flex: 1; padding: .75rem .875rem; border: 1px solid var(--color-borde); border-radius: 1rem 1rem 1rem .25rem;
+  background: var(--color-superficie); color: var(--color-texto); box-shadow: 0 8px 28px rgb(16 46 70 / .3);
+}
+.tour-confeti { position: fixed; inset: 0; z-index: 71; overflow: hidden; pointer-events: none; }
+.tour-confeti span {
+  position: absolute; top: -1rem; left: var(--x); width: .5rem; height: .875rem; border-radius: 2px;
+  background: var(--c); transform: rotate(var(--r)); opacity: 0;
+}
+@media (max-width: 639px) {
+  .tour-unidad .toqui-avatar { width: 2rem; height: 2.25rem; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .tour-unidad { transition: transform .3s ease-out; }
+  .tour-foco { transition: left .25s, top .25s, width .25s, height .25s; }
+  .tour-avance { transition: width .4s ease-out; }
+  .tour-confeti span { animation: tour-caer 2.6s ease-in var(--d) forwards; }
+  @keyframes tour-caer {
+    0% { opacity: 1; transform: translateY(0) rotate(var(--r)); }
+    100% { opacity: .9; transform: translateY(105vh) rotate(calc(var(--r) + 540deg)); }
+  }
+}
+@media (forced-colors: active) {
+  .tour-foco { outline: 3px solid Highlight; }
+}
+
+/* ---------- Modo «¿Qué es esto?» ---------- */
+html[data-modo-ayuda] body, html[data-modo-ayuda] body * { cursor: help; }
+html[data-modo-ayuda] [data-toqui-ui], html[data-modo-ayuda] [data-toqui-ui] * { cursor: pointer; }
+html[data-modo-ayuda] [data-ayuda] { outline: 2px dashed var(--color-acento); outline-offset: 3px; border-radius: .5rem; }
+html[data-modo-ayuda] [data-ayuda]:hover { outline-style: solid; }
+.modo-ayuda-barra {
+  position: fixed; left: 50%; top: .75rem; z-index: 65; transform: translateX(-50%);
+  display: flex; align-items: center; gap: .75rem; width: max-content; max-width: calc(100vw - 1rem);
+  padding: .375rem .375rem .375rem 1rem; border-radius: 999px; background: var(--color-marino); color: var(--color-superficie);
+  font-size: .875rem; font-weight: 600; box-shadow: 0 6px 20px rgb(16 46 70 / .3);
+}
+.modo-ayuda-lupa {
+  display: inline-flex; flex-shrink: 0; align-items: center; gap: .375rem; min-height: 2.75rem; padding: 0 .875rem; border-radius: 999px;
+  background: var(--color-superficie); color: var(--color-marino); font-weight: 700;
+}
+@media (max-width: 639px) {
+  .modo-ayuda-barra { top: auto; bottom: 1rem; border-radius: 1rem; }
+}

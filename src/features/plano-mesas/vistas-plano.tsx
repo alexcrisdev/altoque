@@ -14,7 +14,7 @@ export function FichaPlano({ abierta, cerrar, titulo, local, children }: {
     if (abierta && el && !el.open) el.showModal();
     if (!abierta && el?.open) el.close();
   }, [abierta]);
-  return <dialog ref={ref} className="plano-ficha" aria-labelledby={id} onClose={cerrar}
+  return <dialog ref={ref} className="plano-ficha" aria-labelledby={id} onClose={cerrar} data-tour="ficha-plano"
     onClick={e => {
       if (e.target !== e.currentTarget) return;
       const r = e.currentTarget.getBoundingClientRect();

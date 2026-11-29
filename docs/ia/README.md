@@ -219,7 +219,79 @@ significado («demora» encuentra «esperé 40 minutos»). Es un chatbot con bas
 y `npx supabase secrets set EMBEBER_SECRETO=<32+ caracteres> --project-ref <ref>`. El mismo
 `EMBEBER_SECRETO` va en `.env.local` y en Vercel (solo servidor, nunca `NEXT_PUBLIC_`).
 
-## 8. Pruebas
+## 8. Tutoriales de Toqui (US-154)
+
+Toqui guía paso a paso **en la pantalla real**: oscurece todo, resalta un elemento y avanza cuando la
+persona lo toca o lo completa. Los pasos están **escritos en código**: Toqui nunca inventa botones y
+Claude solo elige **qué tutorial** se pide (un id de una lista fija o «ninguno»).
+
+| Qué | Dónde |
+|---|---|
+| Motor (sirve para cualquier panel, no sabe del admin) | `src/components/toqui/tutorial/` (`tour.tsx`, `guia.tsx`, `logica.ts`, `tipos.ts`) |
+| Tutoriales, «Primeros pasos» y lupa del admin | `src/features/ia/tutoriales-admin/` (`tutoriales.ts`, `ayudas.ts`) |
+| Claude elige el tutorial (salida estructurada, enum) | `src/features/ia/elegir-tutorial.ts` → `elegirTutorialConClaude` |
+| Pruebas | `tests/unit/tutoriales-toqui.test.ts`, `tests/unit/tutoriales-data-tour.test.ts`, `tests/e2e/tutoriales-toqui.spec.ts` |
+
+Cómo elige: 1) palabras clave (gratis, en el navegador); 2) si la pregunta es «¿cómo hago…?» y no hubo
+coincidencia, Claude devuelve un id de la lista o «ninguno» (un id inventado cuenta como «ninguno»);
+3) con «ninguno» sigue el flujo normal (métricas, opiniones o manual).
+
+### Cómo agregar un tutorial
+
+1. **Marca los elementos** de la pantalla con `data-tour` (nunca uses clases ni textos: cambian con el diseño):
+
+   ```tsx
+   <Boton data-tour="nuevo-combo">Nuevo combo</Boton>
+   <input name="precio" data-tour="precio-combo" />
+   ```
+
+2. **Escribe los pasos** en la lista de tu panel (admin: `src/features/ia/tutoriales-admin/tutoriales.ts`):
+
+   ```ts
+   {
+     id: "crear-combo", grupo: "Productos", nombre: "Crear un combo", ruta: "/admin/productos",
+     claves: [["crear", "combo"], ["nuevo", "combo"]], // palabras sin tildes; gana el grupo más largo
+     // Para Claude: qué logra y cómo lo pediría alguien con sus palabras (va en las instrucciones fijas).
+     descripcion: "Arma un combo de varios platos a un precio. Ej.: «menú del día», «plato + bebida a precio especial».",
+     pasos: [
+       { objetivo: "nuevo-combo", texto: "Toca «Nuevo combo».", avanza: { tipo: "tocar" } },
+       { objetivo: "precio-combo", texto: "Pon el precio del combo.", avanza: { tipo: "completar" } },
+     ],
+     final: "¡Listo! Tu combo ya está en la carta",
+   },
+   ```
+
+3. Corre `npm test`: `tutoriales-data-tour.test.ts` falla si un `objetivo` no existe en el código.
+
+Cómo avanza un paso (`avanza.tipo`): `tocar` (si es el botón que envía un formulario, solo cuando está
+completo), `completar` (todos sus campos con un valor válido), `cambiar`, `aparece` (se ve otro elemento,
+por ejemplo una ficha que se abre) o `siguiente` (botón «Siguiente»). Opciones del paso:
+
+- `ruta`: si el paso vive en otra pantalla, Toqui lleva ahí primero. Acepta partes variables
+  (`"/admin/cuentas/[tipo]/[id]"`); a esas no se puede llevar, así que el paso anterior debe abrirla.
+- `siFalta`: qué decir si el elemento no aparece en 6 s (Toqui avisa y cierra el tutorial sin romper nada).
+- `opcional: true`: si el elemento no está y el del paso siguiente sí, se salta solo.
+
+Para usar el motor en **otro panel** (por ejemplo, el cliente en US-161), arma tu propia lista y pásala a Toqui:
+
+```tsx
+<Toqui responder={miAccion} guia={{
+  clave: "altoque:guia:cliente",          // dónde se guarda lo visto y el avance (uno por panel)
+  tutoriales: TUTORIALES_CLIENTE,
+  primerosPasos: [],                       // opcional
+  ayudas: AYUDAS_CLIENTE,                  // opcional: lupa «¿Qué es esto?» (data-ayuda="…")
+  bienvenida: { tutorial: "bienvenida-cliente", pregunta: "¿Te muestro cómo pedir?" }, // opcional
+}} />
+```
+
+En tu acción de servidor, si quieres que Claude elija el tutorial: `elegirTutorialConClaude(pregunta,
+TUTORIALES_CLIENTE, uso)` y devuelve `{ ok: true, texto, tutorial: id }`; Toqui muestra «Guíame / Solo explícame».
+
+Accesibilidad incluida: Escape sale, el foco va al globo en cada paso, el texto del paso se anuncia
+(`aria-live`), sin animaciones ni confeti con «reducir movimiento» y, a 360 px, el globo no tapa el
+elemento resaltado. Lo visto se guarda en `localStorage` con try/catch: si falla, todo sigue funcionando.
+
+## 9. Pruebas
 
 - `tests/unit/ia-base.test.ts`: respuesta correcta, errores de la API, timeout, límite,
   modo simulado, que CI no tenga la clave y `quitarDatosPersonales`.

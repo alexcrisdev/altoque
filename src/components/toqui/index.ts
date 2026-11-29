@@ -2,3 +2,5 @@
 export { Toqui, type ToquiProps } from "./toqui";
 export { PersonajeToqui } from "./personaje";
 export type { MensajeToqui, RespuestaToqui } from "./historial";
+// US-154: tutoriales paso a paso (motor reutilizable). Uso: <Toqui guia={{ clave, tutoriales, … }} />
+export type { Ayudas, ConfigGuia, PasoTutorial, PrimerPaso, Tutorial } from "./tutorial/tipos";
