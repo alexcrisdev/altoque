@@ -12,6 +12,7 @@ import { PlegadoPerezoso } from "@/features/dashboard/vista/plegado-perezoso";
 import { ComoSeCalculan, Plegado, TiemposPorEtapa } from "@/features/dashboard/vista/plegados";
 import { MarcoResumen, ResumenIASeccion } from "@/features/dashboard/vista/resumen-ia";
 import { SelectorPeriodo } from "@/features/dashboard/vista/selector-periodo";
+import { AlcancePeriodo, ContenidoPeriodo, ZonaPeriodo } from "@/features/dashboard/vista/zona-periodo";
 import { Tarjeta } from "@/components/ui";
 import "@/features/dashboard/vista/dashboard.css";
 
@@ -46,6 +47,7 @@ async function Dashboard({ searchParams }: Pick<PageProps<"/admin">, "searchPara
         />
       </div>
 
+      <ZonaPeriodo>
       <section aria-label="Período" className="space-y-2">
         <SelectorPeriodo
           tipo={c.ok ? c.periodo.tipo : null}
@@ -53,9 +55,10 @@ async function Dashboard({ searchParams }: Pick<PageProps<"/admin">, "searchPara
           hasta={c.ok ? c.periodo.hasta : c.hasta}
           hoy={c.ok ? c.periodo.hoy : c.hoy}
         />
-        {c.ok && <p className="text-sm text-texto-suave">{textoAlcance(c.periodo)}</p>}
+        <AlcancePeriodo texto={c.ok ? textoAlcance(c.periodo) : ""} />
       </section>
 
+      <ContenidoPeriodo>
       {!c.ok ? (
         <MensajeEstado tipo="error" titulo="Revisa las fechas" descripcion={c.error} />
       ) : (
@@ -95,6 +98,8 @@ async function Dashboard({ searchParams }: Pick<PageProps<"/admin">, "searchPara
           </div>
         </>
       )}
+      </ContenidoPeriodo>
+      </ZonaPeriodo>
     </>
   );
 }

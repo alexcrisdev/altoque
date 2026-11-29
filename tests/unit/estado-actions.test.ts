@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+vi.mock("next/cache", () => ({ revalidatePath: vi.fn(), updateTag: vi.fn() }));
 vi.mock("../../src/features/auth/sesion", () => ({ obtenerSesion: vi.fn() }));
 vi.mock("../../src/features/pedidos/estado-servidor", () => ({ guardarEstadoPedido: vi.fn() }));
 
+import { updateTag } from "next/cache";
 import { obtenerSesion } from "../../src/features/auth/sesion";
 import { guardarEstadoPedido } from "../../src/features/pedidos/estado-servidor";
 import { cambiarEstadoPedido } from "../../src/features/pedidos/estado-actions";
@@ -44,6 +45,8 @@ describe("acciones de estado US-069", () => {
     sesion("WAITER");
     expect(await cambiarEstadoPedido(pedidoId, "CANCELLED", "Cliente se retiró")).toEqual({ ok: true });
     expect(guardarEstadoPedido).toHaveBeenCalledWith(pedidoId, "CANCELLED", "Cliente se retiró");
+    // US-155: un cancelado cambia las cifras: se borran los números guardados del Dashboard.
+    expect(updateTag).toHaveBeenCalledWith("dashboard:restaurante");
   });
   it.each(["READY", "IN_PROGRESS", "ACCEPTED"] as const)("mesero no puede solicitar %s", async (estado) => {
     sesion("WAITER");

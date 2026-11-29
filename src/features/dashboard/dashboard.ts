@@ -48,13 +48,13 @@ async function resumenPagos(supabase: Cliente, restauranteId: string, r: Rango, 
   return { ventas: resumen.ventasCentimos, ticket: resumen.ticketPromedioCentimos, porMetodo: resumen.porMetodo, pagos };
 }
 
-async function cocinaMin(restauranteId: string, r: Rango, ids: ReadonlySet<string>, corte?: string) {
-  const tiempos = await obtenerTiemposCocina(restauranteId, r.desde, r.hasta, ids, corte);
+async function cocinaMin(supabase: Cliente, restauranteId: string, r: Rango, ids: ReadonlySet<string>, corte?: string) {
+  const tiempos = await obtenerTiemposCocina(restauranteId, r.desde, r.hasta, ids, corte, supabase);
   return { min: tiempos.total ? Math.round(tiempos.total.promedioMs / 60_000) : null, tiempos };
 }
 
-async function estrellas(restauranteId: string, r: Rango, ids: ReadonlySet<string>, corte?: string) {
-  const { servicio } = await obtenerSatisfaccion(restauranteId, r.desde, r.hasta, ids, corte);
+export async function estrellas(supabase: Cliente, restauranteId: string, r: Rango, ids: ReadonlySet<string>, corte?: string) {
+  const { servicio } = await obtenerSatisfaccion(restauranteId, r.desde, r.hasta, ids, corte, supabase);
   return servicio === null ? null : Math.round(servicio * 10) / 10;
 }
 
@@ -80,9 +80,16 @@ async function pendientesHoy(supabase: Cliente, restauranteId: string, ids: Read
   return { yape: yape.count ?? 0, demorados: demorados.data.filter((p) => !esPedidoDePrueba(p.id, ids)).length };
 }
 
-export async function obtenerDashboard(restauranteId: string, periodo: Periodo, ahora = Date.now()): Promise<DatosDashboard> {
+// `cliente`: sin él, la sesión del usuario (RLS). La versión guardada de períodos cerrados
+// (dashboard-guardado.ts) pasa el cliente del servidor porque una caché no puede leer cookies;
+// todas las consultas filtran por este restaurante, que siempre viene de requerirPanel.
+export async function obtenerDashboard(
+  restauranteId: string, periodo: Periodo, ahora = Date.now(), cliente?: Cliente,
+  // false: no calcula la satisfacción (la caché no puede leer order_ratings: solo usuarios con sesión).
+  conSatisfaccion = true,
+): Promise<DatosDashboard> {
   if (!restauranteId.trim()) throw new Error("Restaurante inválido.");
-  const supabase = await crearClienteServidor();
+  const supabase = cliente ?? await crearClienteServidor();
   const ids = await obtenerIdsPedidosDePrueba(supabase, restauranteId);
   const actual: Rango = { desde: periodo.desde, hasta: periodo.hasta };
   const corteActual = periodo.corte?.actualUtc;
@@ -109,11 +116,11 @@ export async function obtenerDashboard(restauranteId: string, periodo: Periodo, 
       seguro("pedidos", () => pedidosDelRango(supabase, restauranteId, actual.desde, actual.hasta, ids, corteActual)),
       seguro("pedidos-anterior", () => pedidosDelRango(supabase, restauranteId, periodo.anterior.desde, periodo.anterior.hasta, ids, corteAnterior)),
       // Sin corte en el período actual: nada termina «después de ahora» y así vienen las etapas.
-      seguro("cocina", () => cocinaMin(restauranteId, actual, ids)),
-      seguro("cocina-anterior", () => cocinaMin(restauranteId, periodo.anterior, ids, corteAnterior)),
-      seguro("satisfaccion", () => estrellas(restauranteId, actual, ids, corteActual)),
-      seguro("satisfaccion-anterior", () => estrellas(restauranteId, periodo.anterior, ids, corteAnterior)),
-      seguro("platos", () => obtenerTendencias(restauranteId, actual.desde, actual.hasta, ids, TODOS_LOS_PLATOS)),
+      seguro("cocina", () => cocinaMin(supabase, restauranteId, actual, ids)),
+      seguro("cocina-anterior", () => cocinaMin(supabase, restauranteId, periodo.anterior, ids, corteAnterior)),
+      conSatisfaccion ? seguro("satisfaccion", () => estrellas(supabase, restauranteId, actual, ids, corteActual)) : null,
+      conSatisfaccion ? seguro("satisfaccion-anterior", () => estrellas(supabase, restauranteId, periodo.anterior, ids, corteAnterior)) : null,
+      seguro("platos", () => obtenerTendencias(restauranteId, actual.desde, actual.hasta, ids, TODOS_LOS_PLATOS, supabase)),
       seguro("productos", () => productosActivos(supabase, restauranteId)),
       enHoy ? seguro("mesas", () => mesas(supabase, restauranteId, ids)) : null,
       enHoy ? seguro("stock", () => stock(restauranteId, periodo.hoy)) : null,

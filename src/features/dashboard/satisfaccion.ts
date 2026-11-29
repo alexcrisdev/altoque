@@ -1,4 +1,5 @@
 import "server-only";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { crearClienteServidor } from "../../lib/supabase/server";
 import { esPedidoDePrueba, obtenerIdsPedidosDePrueba } from "./pedidos-de-prueba";
 import { rangoLimaAUtc } from "./ventas-logica";
@@ -18,7 +19,7 @@ export async function obtenerSatisfaccionDia(
 // US-155: lo mismo para varios días (Dashboard: 7 días, 30 días o fechas elegidas).
 export async function obtenerSatisfaccion(
   restauranteId: string, desde: string, hasta: string, idsDePrueba?: ReadonlySet<string>,
-  corteUtc?: string,
+  corteUtc?: string, cliente?: SupabaseClient, // US-155: opcional, desde la caché del Dashboard
 ): Promise<Satisfaccion> {
   const { desdeUtc, hastaUtcExclusivo } = rangoLimaAUtc(desde, hasta);
   if (corteUtc !== undefined && (!Number.isFinite(Date.parse(corteUtc)) || Date.parse(corteUtc) < Date.parse(desdeUtc))) {
@@ -26,7 +27,7 @@ export async function obtenerSatisfaccion(
   }
   const fin = corteUtc && Date.parse(corteUtc) < Date.parse(hastaUtcExclusivo) ? corteUtc : hastaUtcExclusivo;
   if (!restauranteId.trim()) throw new Error("Restaurante inválido.");
-  const db = await crearClienteServidor();
+  const db = cliente ?? await crearClienteServidor();
   const marcas = idsDePrueba ?? await obtenerIdsPedidosDePrueba(db, restauranteId);
   let posicion = 0;
   let cantidad = 0;

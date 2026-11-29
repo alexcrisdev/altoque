@@ -123,3 +123,28 @@ export function nombreAnterior(p: Periodo): string {
   if (p.tipo === "30d") return "los 30 días previos";
   return "el período anterior";
 }
+
+// ── US-155: datos guardados de períodos cerrados ──────────────────────────────────────
+
+/** Etiqueta de la caché del Dashboard de un restaurante (se borra al cancelar o devolver). */
+export const etiquetaDashboard = (restauranteId: string) => `dashboard:${restauranteId}`;
+
+export type ClaveDashboard = { restauranteId: string; tipo: "7d" | "30d" | "rango"; desde: string; hasta: string; etiqueta: string };
+
+/**
+ * Solo los períodos CERRADOS (7 días, 30 días o fechas que terminan antes de hoy) se guardan: sus
+ * números ya no cambian. Hoy y las fechas que incluyen hoy siguen en vivo (null = no guardar).
+ * La clave es restaurante + tipo + rango.
+ */
+export function claveDashboard(restauranteId: string, periodo: Periodo): ClaveDashboard | null {
+  if (periodo.tipo === "hoy" || !periodo.cerrado || periodo.hasta >= periodo.hoy) return null;
+  return { restauranteId, tipo: periodo.tipo, desde: periodo.desde, hasta: periodo.hasta, etiqueta: etiquetaDashboard(restauranteId) };
+}
+
+/** Rehace un período cerrado desde su clave (dentro de la caché no se usa «ahora»). */
+export function periodoCerrado(tipo: ClaveDashboard["tipo"], desde: string, hasta: string): Periodo {
+  return {
+    tipo, desde, hasta, dias: diasEntre(desde, hasta), anterior: anteriorDe({ desde, hasta }),
+    corte: null, cerrado: true, hoy: sumarDias(hasta, 1),
+  };
+}
