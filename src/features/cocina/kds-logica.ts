@@ -24,15 +24,24 @@ export function asignarAtajos(pedidos: readonly PedidoCocina[], anteriores: Read
   return asignaciones;
 }
 
-export function crearSeguimientoNuevos() {
+export function crearSeguimientoLlegadas() {
   const conocidos = new Set<string>();
   let iniciado = false;
-  return (pedidos: readonly PedidoCocina[]) => {
-    const nuevos = iniciado && pedidos.some((p) => p.estado === "IN_PROGRESS" && !conocidos.has(p.id));
-    for (const pedido of pedidos) conocidos.add(pedido.id);
+  return (pedidos: readonly PedidoCocina[]): PedidoCocina[] => {
+    const nuevos: PedidoCocina[] = [];
+    for (const pedido of pedidos) {
+      if (conocidos.has(pedido.id) || pedido.estado !== "IN_PROGRESS") continue;
+      conocidos.add(pedido.id);
+      if (iniciado) nuevos.push(pedido);
+    }
     iniciado = true;
     return nuevos;
   };
+}
+
+export function crearSeguimientoNuevos() {
+  const observar = crearSeguimientoLlegadas();
+  return (pedidos: readonly PedidoCocina[]) => observar(pedidos).length > 0;
 }
 
 export function diaLima(ahora: number) {

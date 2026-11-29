@@ -6,7 +6,8 @@ import { textoAlergia } from "../pedidos/alergias";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { obtenerKds, cambiarEstadoKds } from "./kds-actions";
 import { minutosDesde } from "./cocina-logica";
-import { asignarAtajos, colorEspera, crearSeguimientoNuevos, deshacerVigente, diaLima, ETIQUETA_ESPERA, numeroAtajo, pedidosDelDia, PLAZO_DESHACER_KDS, resumenPreparacion } from "./kds-logica";
+import { asignarAtajos, colorEspera, crearSeguimientoLlegadas, deshacerVigente, diaLima, ETIQUETA_ESPERA, numeroAtajo, pedidosDelDia, PLAZO_DESHACER_KDS, resumenPreparacion } from "./kds-logica";
+import { leerPedido, PREFERENCIA_LECTURA_KDS, sugerenciasAgruparPedidos, vozDisponible } from "./lectura-pedidos";
 import { reproducirTonoAviso } from "../pedidos/notificaciones";
 import { ReportarIncidencia, MarcarIncidenciaResuelta } from "./reportar-incidencia";
 import { describirDestino } from "../pedidos/modalidad";
@@ -47,7 +48,9 @@ export function TableroKds({ inicial, tv }: { inicial: Panel; tv: boolean }) {
   const [ultimoListo, setUltimoListo] = useState<{ id: string; confirmadoEn: string } | null>(null);
   const [mensaje, setMensaje] = useState("");
   const [sonido, setSonido] = useState(false);
-  const [observarNuevos] = useState(() => crearSeguimientoNuevos());
+  const [lecturaDisponible, setLecturaDisponible] = useState(false);
+  const [lecturaActiva, setLecturaActiva] = useState(false);
+  const [observarNuevos] = useState(() => crearSeguimientoLlegadas());
   const audio = useRef<AudioContext | null>(null);
   const ocupado = useRef(false);
   const montado = useRef(true);
@@ -83,14 +86,42 @@ export function TableroKds({ inicial, tv }: { inicial: Panel; tv: boolean }) {
 
   const panel = vista.datos;
   useEffect(() => {
+    const cargar = window.setTimeout(() => {
+      setLecturaDisponible(vozDisponible());
+      try {
+        setLecturaActiva(window.localStorage.getItem(PREFERENCIA_LECTURA_KDS) === "1");
+      } catch { /* La lectura se puede activar sin guardar la preferencia. */ }
+    });
+    return () => {
+      window.clearTimeout(cargar);
+      if (vozDisponible()) window.speechSynthesis.cancel();
+    };
+  }, []);
+
+  function alternarLectura() {
+    const activa = !lecturaActiva;
+    setLecturaActiva(activa);
+    if (!activa) window.speechSynthesis.cancel();
+    try {
+      window.localStorage.setItem(PREFERENCIA_LECTURA_KDS, activa ? "1" : "0");
+    } catch { /* Conserva la elección durante esta visita. */ }
+  }
+
+  useEffect(() => {
     if (!panel.ok) return;
-    const nuevos = observarNuevos(panel.pedidos);
-    if (!nuevos) return;
+    const nuevos = observarNuevos(pedidosDelDia(panel.pedidos, panel.actualizadoEn));
+    if (!nuevos.length) return;
+    if (lecturaActiva && lecturaDisponible) {
+      try {
+        nuevos.forEach(leerPedido);
+        return;
+      } catch { /* Si falla la síntesis, usa el tono habitual. */ }
+    }
     try {
       audio.current ??= new AudioContext();
       reproducirTonoAviso(audio.current);
     } catch { /* Audio opcional: nunca bloquea los pedidos nuevos. */ }
-  }, [panel, observarNuevos]);
+  }, [panel, observarNuevos, lecturaActiva, lecturaDisponible]);
 
   useEffect(() => {
     let activo = true;
@@ -123,6 +154,7 @@ export function TableroKds({ inicial, tv }: { inicial: Panel; tv: boolean }) {
   const listos = pedidos.filter((p) => p.estado === "READY");
   const deshacer = ultimoListo && deshacerVigente(ultimoListo.confirmadoEn, ahora) ? listos.find((p) => p.id === ultimoListo.id) : undefined;
   const resumen = resumenPreparacion(pedidos);
+  const sugerencias = sugerenciasAgruparPedidos(preparacion);
 
   const guardar = useCallback(async (pedido: PedidoCocina, revertir = false) => {
     if (tv || ocupado.current) return;
@@ -220,10 +252,19 @@ export function TableroKds({ inicial, tv }: { inicial: Panel; tv: boolean }) {
         Deshacer pedido {deshacer.numero} (0) · {Math.ceil((Date.parse(ultimoListo!.confirmadoEn) + PLAZO_DESHACER_KDS - ahora) / 1000)} s
       </Boton>}
     </div> : <p className="text-texto-suave">Modo TV · {sonido ? "Sonido activado" : "Toca la pantalla para habilitar el sonido"}</p>}
+    {lecturaDisponible && <Boton type="button" variante="contorno" tamano="propio" esquina="lg"
+      aria-pressed={lecturaActiva} onClick={alternarLectura} className="px-4 py-2">
+      {lecturaActiva ? "Silenciar lectura de pedidos" : "Activar lectura de pedidos"}
+    </Boton>}
     <p role="status" aria-live="polite" aria-atomic="true">{mensaje}</p>
     <section aria-label="Resumen pendiente" className="rounded-xl border border-borde bg-superficie p-5">
       <h2 className="mb-3 text-2xl font-bold">Falta preparar</h2>
       {resumen.length ? <ul className="flex flex-wrap gap-x-8 gap-y-2">{resumen.map((item) => <li key={item.nombre}><strong>{item.cantidad}×</strong> {item.nombre}</li>)}</ul> : <p>Nada pendiente de preparar</p>}
+      {!!sugerencias.length && <ul className="mt-3 space-y-1 text-base">
+        {sugerencias.map(({ clave, nombre, cantidad }) => <li key={clave}>
+          Hay {cantidad} porciones pendientes de {nombre}. Prepáralas juntas.
+        </li>)}
+      </ul>}
     </section>
     <div role="status" aria-live="polite" className="sr-only">{preparacion.length} en preparación · {listos.length} listos</div>
     {panel.ok && <p><Insignia tono="aviso">{panel.pedidosEsperandoPago} pedidos esperando pago</Insignia></p>}
