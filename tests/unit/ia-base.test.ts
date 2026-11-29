@@ -28,7 +28,8 @@ import Anthropic from "@anthropic-ai/sdk";
 import { preguntarAClaude, tipoDeError, type PreguntaIA } from "../../src/features/ia/claude";
 import {
   LIMITE_POR_RESTAURANTE_DIA, LIMITE_POR_USUARIO_HORA, MENSAJE_LIMITE, MENSAJE_MUY_LARGO, MENSAJE_NO_DISPONIBLE,
-  MODELO_IA, RESPUESTA_SIMULADA, decidirCupo, esModoSimulado, quitarDatosPersonales,
+  MAX_BYTES_IMAGEN, MODELO_IA, RESPUESTA_SIMULADA, bytesDeBase64, decidirCupo, esModoSimulado, imagenValida,
+  quitarDatosPersonales,
 } from "../../src/features/ia/reglas";
 
 const PREGUNTA: PreguntaIA = {
@@ -260,5 +261,71 @@ describe("preguntarAClaude: salida estructurada opcional", () => {
       .toMatchObject({ ok: true, texto: '{"categoria":"Postres"}', simulada: true });
     expect(await preguntarAClaude(PREGUNTA)).toMatchObject({ texto: RESPUESTA_SIMULADA });
     expect(crear).not.toHaveBeenCalled();
+  });
+});
+
+describe("preguntarAClaude: imagen opcional (US-166)", () => {
+  // Cabeceras reales de cada formato + relleno: no son imágenes completas, pero bastan para validar.
+  const relleno = new Uint8Array(32);
+  const b64 = (...bytes: number[][]) => Buffer.concat([...bytes.map((b) => Buffer.from(b)), relleno]).toString("base64");
+  const PNG = { tipo: "image/png" as const, base64: b64([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]) };
+  const JPG = { tipo: "image/jpeg" as const, base64: b64([0xff, 0xd8, 0xff, 0xe0]) };
+  const WEBP = { tipo: "image/webp" as const, base64: b64([...Buffer.from("RIFF"), 0, 0, 0, 0, ...Buffer.from("WEBP")]) };
+
+  it("manda la imagen antes del texto del último mensaje y no la cuenta en los caracteres", async () => {
+    crear.mockResolvedValue(respuestaClaude('{"legible":true}'));
+    const grande = { tipo: "image/png" as const, base64: Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47]), Buffer.alloc(20_000)]).toString("base64") };
+    expect(grande.base64.length).toBeGreaterThan(12_000);
+    const r = await preguntarAClaude({ ...PREGUNTA, imagen: grande });
+    expect(r).toMatchObject({ ok: true, texto: '{"legible":true}' });
+    expect(crear.mock.calls[0][0].messages).toEqual([{
+      role: "user",
+      content: [
+        { type: "image", source: { type: "base64", media_type: "image/png", data: grande.base64 } },
+        { type: "text", text: "¿Cuánto vendí hoy?" },
+      ],
+    }]);
+  });
+
+  it("al texto que va con la imagen también se le quitan correos y teléfonos", async () => {
+    crear.mockResolvedValue(respuestaClaude("ok"));
+    await preguntarAClaude({ ...PREGUNTA, mensajes: [{ rol: "usuario", texto: "Lee esto, cliente 987 654 321" }], imagen: JPG });
+    expect(crear.mock.calls[0][0].messages[0].content[1]).toEqual({ type: "text", text: "Lee esto, cliente [teléfono]" });
+  });
+
+  it.each([
+    ["tipo no permitido (gif)", { tipo: "image/gif", base64: PNG.base64 }],
+    ["el contenido no es del tipo dicho", { tipo: "image/jpeg", base64: PNG.base64 }],
+    ["base64 inválido", { tipo: "image/png", base64: "no es base64 !!!" }],
+    ["vacía", { tipo: "image/png", base64: "" }],
+    ["más de 2 MB", { tipo: "image/png", base64: Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47]), Buffer.alloc(MAX_BYTES_IMAGEN)]).toString("base64") }],
+  ])("rechaza sin llamar a Claude ni a la base: %s", async (_caso, imagen) => {
+    const r = await preguntarAClaude({ ...PREGUNTA, imagen: imagen as PreguntaIA["imagen"] });
+    expect(r).toEqual({ ok: false, motivo: MENSAJE_NO_DISPONIBLE });
+    expect(crear).not.toHaveBeenCalled();
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it("acepta png, jpg y webp de hasta 2 MB exactos", () => {
+    for (const imagen of [PNG, JPG, WEBP]) expect(imagenValida(imagen)).toBe(true);
+    const justo = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.alloc(MAX_BYTES_IMAGEN - 3)]).toString("base64");
+    expect(bytesDeBase64(justo)).toBe(MAX_BYTES_IMAGEN);
+    expect(imagenValida({ tipo: "image/jpeg", base64: justo })).toBe(true);
+    expect(imagenValida(null)).toBe(false);
+  });
+
+  it("en modo simulado valida la imagen y devuelve la respuestaSimulada sin llamar a Claude", async () => {
+    vi.stubEnv("IA_SIMULADA", "1");
+    expect(await preguntarAClaude({ ...PREGUNTA, imagen: WEBP, respuestaSimulada: '{"legible":true}' }))
+      .toMatchObject({ ok: true, texto: '{"legible":true}', simulada: true });
+    expect(await preguntarAClaude({ ...PREGUNTA, imagen: { tipo: "image/gif" as never, base64: PNG.base64 } }))
+      .toEqual({ ok: false, motivo: MENSAJE_NO_DISPONIBLE });
+    expect(crear).not.toHaveBeenCalled();
+  });
+
+  it("sin imagen el mensaje sigue siendo texto simple (las demás HU no cambian)", async () => {
+    crear.mockResolvedValue(respuestaClaude("ok"));
+    await preguntarAClaude(PREGUNTA);
+    expect(crear.mock.calls[0][0].messages).toEqual([{ role: "user", content: "¿Cuánto vendí hoy?" }]);
   });
 });
