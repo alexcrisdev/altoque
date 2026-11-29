@@ -27,6 +27,8 @@ export function FormularioNuevaMesa({
         action={accion}
         className="flex flex-wrap items-end gap-4"
       >
+        {/* US-154: grupos que resalta el tutorial «Crear una mesa». */}
+        <div data-tour="mesa-local-numero" className="flex flex-wrap items-end gap-4">
         <label className="grid gap-2 text-sm font-medium">
           Local
 
@@ -55,11 +57,15 @@ export function FormularioNuevaMesa({
             className="min-h-11 w-24 rounded-xl border border-borde bg-superficie px-3 py-2 text-base text-texto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-marca"
           />
         </label>
+        </div>
 
-        <CamposFormaMesa />
+        <div data-tour="mesa-forma-sillas" className="flex flex-wrap items-end gap-4">
+          <CamposFormaMesa />
+        </div>
 
         <Boton
           type="submit"
+          data-tour="mesa-crear"
           variante="primario"
           disabled={pendiente}
         >

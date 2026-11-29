@@ -25,7 +25,7 @@ export function VerificarPago({ cuenta, pagoId }: { cuenta: CuentaACobrar; pagoI
 
   return (
     <div className="mt-2">
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap gap-2" data-tour="verificar-yape">
         <Boton type="button" disabled={guardando} onClick={() => verificar(true)}>
           {guardando ? "Guardando…" : "Confirmar recepción"}
         </Boton>

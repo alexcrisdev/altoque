@@ -18,7 +18,7 @@ export default function ParaLlevarPage() {
       <Link href="/admin" className="inline-flex min-h-11 items-center rounded-lg text-sm text-marca underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-marca">
         ← Panel administrador
       </Link>
-      <h1 className="mt-2 text-3xl font-bold">Pedidos para llevar</h1>
+      <h1 className="mt-2 text-3xl font-bold" data-tour="pantalla-para-llevar">Pedidos para llevar</h1>
       <p className="mb-6 mt-2 text-texto-suave">Define los datos que necesitas para identificar y entregar cada pedido del mostrador.</p>
       <Suspense fallback={<p role="status" aria-busy="true" className="mt-6">Cargando…</p>}>
         <ConfigParaLlevar />

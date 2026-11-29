@@ -28,7 +28,7 @@ type Verificacion = { cuenta: CuentaACobrar; puedeVerificar: boolean; usuarioId?
 function FilaPago({ pago, verificacion }: { pago: PagoCuenta; verificacion?: Verificacion }) {
   const verificable = pago.estado === "PENDING" && pago.metodo === "YAPE";
   return (
-    <li className="py-2">
+    <li className="py-2" data-tour={verificable ? "pago-yape-pendiente" : undefined}>
       <div className="flex justify-between gap-3">
         <span className="min-w-0 break-words">
           {etiquetaMetodoPago(pago)} · {hora(pago.creadoEn)} · {ETIQUETA_ESTADO_PAGO[pago.estado]}

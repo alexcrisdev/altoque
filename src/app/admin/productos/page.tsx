@@ -49,7 +49,7 @@ async function PanelProductos({ searchParams }: Pick<PageProps<"/admin/productos
       <section aria-labelledby="categorias-carta" className="mt-6">
         <h2 id="categorias-carta" className="text-xl font-semibold">Categorías</h2>
         <p className="mt-1 text-sm text-texto-suave">Elige una categoría para ver sus platos o registrar uno nuevo.</p>
-        <ul className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+        <ul className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5" data-tour="categorias-producto" data-ayuda="categorias-producto">
           {tarjetas.map((tarjeta) => (
             <li key={tarjeta.id} className="min-w-0">
               <Link
@@ -146,7 +146,7 @@ function ProductoFila({
         <form action={cambiarDisponibilidadAction}>
           <input type="hidden" name="productoId" value={producto.id} />
           <input type="hidden" name="valor" value={String(!producto.available)} />
-          <Boton type="submit" variante="contorno" tamano="propio" className="px-3 py-1 text-texto">
+          <Boton type="submit" variante="contorno" tamano="propio" className="px-3 py-1 text-texto" data-ayuda="disponibilidad-producto">
             {producto.available ? "Marcar agotado" : "Marcar disponible"}
           </Boton>
         </form>
@@ -170,7 +170,7 @@ export default function ProductosPage({ searchParams }: PageProps<"/admin/produc
   return (
     <main id="contenido-principal" className="mx-auto w-full max-w-5xl p-4 sm:p-8">
       <Link href="/admin" className={`inline-flex min-h-11 items-center text-sm text-marca underline ${ENLACE}`}>← Panel administrador</Link>
-      <h1 className="mt-2 text-3xl font-bold">Administrar productos</h1>
+      <h1 className="mt-2 text-3xl font-bold" data-tour="pantalla-productos">Administrar productos</h1>
       <Suspense fallback={<p role="status" aria-busy="true" className="mt-6">Cargando productos…</p>}>
         <PanelProductos searchParams={searchParams} />
       </Suspense>

@@ -109,12 +109,13 @@ function Salon({ mesas, localId, puedeEditar, detalles }: Props & { localId: str
       {puedeEditar && (edicion ? <div className="flex flex-wrap gap-2">
         <Boton variante="secundario" disabled={guardando} onClick={() => { editar(null); elegir(null); avisar(""); }}>Cancelar</Boton>
         <Boton disabled={guardando} onClick={guardar}>{guardando ? "Guardando…" : "Guardar plano"}</Boton>
-      </div> : <Boton variante="secundario" onClick={() => {
+      </div> : <Boton variante="secundario" data-ayuda="editar-plano" onClick={() => {
         editar({ base: guardado, posiciones }); avisar(""); previsualizar(null);
       }}>Editar plano</Boton>)}
     </div>
     {edicion && <p className="plano-instruccion">Arrastra una mesa o tócala y elige una casilla. Con teclado, usa las flechas.</p>}
     <div className="plano-suelo" style={{aspectRatio: c.w / c.h}} data-editando={!!edicion} ref={tablero}
+      data-tour="plano-mesas" data-ayuda="plano-mesas"
       onKeyDown={e => { if (e.key === "Escape") { previsualizar(null); elegir(null); } }}>
       <Escena3D filas={filasVisibles} grados={grados} asientos={visibles.map(m => ({ celda: posiciones[m.id]-inicio, estado: m.estado, forma: m.forma, sillas: m.sillas }))} />
       {edicion && Array.from({ length: filasVisibles * columnas }, (_, indice) => {
@@ -204,7 +205,7 @@ function Salon({ mesas, localId, puedeEditar, detalles }: Props & { localId: str
       <span aria-live="polite">Filas {paginaActual * 3 + 1}–{paginaActual * 3 + filasVisibles} de {filas}</span>
       <Boton variante="secundario" disabled={paginaActual + 1 === paginas} onClick={() => irAPagina(paginaActual + 1)}>Siguiente</Boton>
     </div>}
-    <div className="plano-leyenda" aria-label="Estados de las mesas">
+    <div className="plano-leyenda" aria-label="Estados de las mesas" data-ayuda="leyenda-mesas">
       {Object.entries(etiquetas).map(([estado, etiqueta]) => <span key={estado} className="plano-estado" data-estado={estado}>{etiqueta}</span>)}
     </div>
     <p role="status" className={mensaje ? `plano-instruccion ${edicion ? "" : "mov-fundido"}` : "sr-only"}>{mensaje}</p>

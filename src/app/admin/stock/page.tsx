@@ -48,10 +48,12 @@ async function ContenidoStock() {
 
   return (
     <>
-      <EncabezadoPantalla
-        titulo="Stock del día"
-        subtitulo={`Registra cuántas unidades de platos y bebidas puedes ofrecer hoy, ${fechaLegible}.`}
-      />
+      <div data-tour="pantalla-stock">
+        <EncabezadoPantalla
+          titulo="Stock del día"
+          subtitulo={`Registra cuántas unidades de platos y bebidas puedes ofrecer hoy, ${fechaLegible}.`}
+        />
+      </div>
 
       {avisoPrediccion && (
         <div className="mt-4" role="status">
