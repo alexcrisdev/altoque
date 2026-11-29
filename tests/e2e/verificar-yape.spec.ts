@@ -5,9 +5,9 @@ import { test, TOKEN_MESA, prepararCarrito, confirmarYVerificar } from "./ayuda"
 import { cuentaPropia, prepararRecuperacion, rutaAdmin, saldoVisible, textoSoles } from "./pago-ayuda";
 
 // US-166: verificador de captura de Yape con IA_SIMULADA=1 (nunca llama a Claude). Solo Supabase local.
-// El modo simulado «lee» una captura perfecta: el saldo de la cuenta, la hora actual y un n.º de
-// operación que sale de la imagen. Por eso la MISMA captura, verificada otra vez después de
-// registrarla, da «Revisar: n.º de operación ya usado».
+// El modo simulado «lee» una captura perfecta: el saldo de la cuenta, hoy, el titular del Yape del
+// negocio y un n.º de operación que sale de la imagen. Por eso la MISMA captura, verificada otra vez
+// después de registrarla, da «Posible duplicado».
 
 test.setTimeout(180_000);
 test.use({ actionTimeout: 20_000 });
@@ -58,7 +58,7 @@ async function recortarConDedo(page: Page, desde: [number, number], hasta: [numb
   await zona.dispatchEvent("pointerup", { ...base, ...en(hasta), buttons: 0 });
 }
 
-test("US-166: la caja recorta con el dedo a 360 px, la IA simulada dice «Coincide» y luego «Revisar» con el n.º repetido", async ({ page, pedido }) => {
+test("US-166: la caja recorta con el dedo a 360 px, la IA simulada dice «Coincide» y luego «Posible duplicado»", async ({ page, pedido }) => {
   prepararRecuperacion(pedido);
   await pedido.abrirMesa();
   await prepararCarrito(page, TOKEN_MESA, pedido);
@@ -93,6 +93,7 @@ test("US-166: la caja recorta con el dedo a 360 px, la IA simulada dice «Coinci
 
   await test.step("Coincide: la IA solo rellena los campos; la caja registra", async () => {
     await verificar.click();
+    await expect(caja.getByTestId("veredicto-yape")).toHaveAttribute("data-estado", "COINCIDE");
     await expect(caja.getByTestId("veredicto-yape")).toContainText("Coincide");
     await expect(monto).toHaveValue(textoSoles(total));
     await expect(operacion).toHaveValue(/^\d{8}$/);
@@ -104,7 +105,7 @@ test("US-166: la caja recorta con el dedo a 360 px, la IA simulada dice «Coinci
     expect(await saldoVisible(caja)).toBe(total); // queda «Por verificar», como siempre
   });
 
-  await test.step("Revisar: la misma captura otra vez → n.º de operación ya usado", async () => {
+  await test.step("Posible duplicado: la misma captura otra vez → n.º ya usado en otro pago", async () => {
     // Mismo archivo y mismo recorte → mismo n.º simulado, que ya quedó en un pago Yape del restaurante.
     await caja.reload();
     await caja.getByText("Yape", { exact: true }).click();
@@ -112,7 +113,9 @@ test("US-166: la caja recorta con el dedo a 360 px, la IA simulada dice «Coinci
     await recortarConDedo(caja, DESDE, HASTA);
     await recortar.click();
     await verificar.click();
-    await expect(caja.getByTestId("veredicto-yape")).toContainText("Revisar: n.º de operación ya usado");
+    await expect(caja.getByTestId("veredicto-yape")).toHaveAttribute("data-estado", "POSIBLE_DUPLICADO");
+    await expect(caja.getByTestId("veredicto-yape"))
+      .toContainText("Posible duplicado: n.º de operación ya usado en otro pago del restaurante");
   });
 
   await test.step("limpieza: el admin rechaza el Yape de prueba", async () => {

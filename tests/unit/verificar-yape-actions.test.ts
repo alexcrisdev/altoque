@@ -229,3 +229,29 @@ describe("verificarCapturaYapeAction: si la IA falla, campos vacíos sin romper"
     expect(await verificarCapturaYapeAction(formulario())).toMatchObject({ ok: false, codigo: "SIN_IA", lectura: LECTURA_VACIA });
   });
 });
+
+describe("verificarCapturaYapeAction: la imagen no queda en logs ni en ai_usage", () => {
+  const BASE64 = Buffer.from(PNG).toString("base64");
+  const todoLoImpreso = (espias: ReturnType<typeof vi.spyOn>[]) =>
+    espias.flatMap((e) => e.mock.calls.flat()).map((v) => (typeof v === "string" ? v : JSON.stringify(v))).join("\n");
+
+  it.each([
+    ["respuesta correcta", () => {}],
+    ["error de la API", () => crear.mockRejectedValue(new Error("caída"))],
+    ["límite de uso", () => reservarConsulta.mockResolvedValue({ resultado: "LIMITE_RESTAURANTE", usoId: null })],
+  ])("%s: console no recibe la imagen ni su base64, y ai_usage solo datos técnicos", async (_caso, preparar) => {
+    vi.restoreAllMocks();
+    const espias = (["info", "error", "warn", "log", "debug"] as const).map((n) => vi.spyOn(console, n).mockImplementation(() => {}));
+    preparar();
+    await verificarCapturaYapeAction(formulario());
+    const impreso = todoLoImpreso(espias);
+    expect(impreso).not.toContain(BASE64);
+    expect(impreso).not.toContain(BASE64.slice(0, 12)); // ni un pedazo
+    expect(impreso).not.toMatch(/data:image|"source"/);
+    // ai_usage: restaurante, usuario y función al reservar; id y tokens al anotar. Nunca la imagen.
+    for (const llamada of [...reservarConsulta.mock.calls, ...anotarTokens.mock.calls]) {
+      expect(JSON.stringify(llamada)).not.toContain(BASE64.slice(0, 12));
+    }
+    expect(reservarConsulta.mock.calls[0]).toEqual([{ restauranteId: RESTAURANTE, usuarioId: USUARIO, funcion: "verificar-yape" }]);
+  });
+});

@@ -302,36 +302,42 @@ elemento resaltado. Lo visto se guarda en `localStorage` con try/catch: si falla
 
 ## 10. Verificador de captura de Yape (US-166)
 
-Al cobrar con Yape en caja, la persona sube la captura del cliente, la **recorta** (solo monto,
-fecha y hora y n.º de operación; sin nombre ni celular) y Claude **lee** esos tres datos. La
-comparación con la cuenta es **sin IA** y la caja siempre registra con su botón «Registrar Yape»
-(el pago queda «Por verificar», como siempre). La imagen no se guarda en la base ni en storage.
+Al cobrar con Yape en caja, la persona sube la captura del cliente (JPG, PNG o WebP de hasta 4 MB),
+la **recorta** (solo monto, destinatario, fecha y n.º de operación; sin nombre ni celular del
+cliente) y Claude **lee** esos datos. La comparación es **sin IA** y la persona siempre confirma con
+su botón de siempre («Registrar Yape»: el pago queda «Por verificar»). La imagen no se guarda en la
+base ni en storage y no aparece en ningún log (`console`, errores ni `ai_usage`).
 
 | Qué | Dónde |
 |---|---|
-| Imagen opcional en la puerta común | `preguntarAClaude({ ..., imagen: { tipo, base64 } })`: png, jpg o webp de hasta 4 MB (`TIPOS_IMAGEN`, `MAX_BYTES_IMAGEN` e `imagenValida` en `reglas.ts`). Va junto al último mensaje del usuario, no cuenta en `MAX_CARACTERES` y el servidor revisa tipo, tamaño y que el contenido sea de ese tipo. Sin `imagen`, nada cambia. |
-| Esquema, instrucciones y comparación (sin IA) | `src/features/ia/verificar-yape/reglas.ts` → `leerRespuesta`, `compararCaptura` |
-| Acción de servidor (rol CAJA, restaurante de la sesión, cuenta de ese restaurante) | `src/features/ia/verificar-yape/actions.ts` → `verificarCapturaYapeAction` |
-| Saldo de la cuenta y n.º repetido (consultas fijas, `payments.reference`) | `src/features/ia/verificar-yape/datos.ts` |
-| Recorte con canvas y pointer events (dedo, mouse y flechas) | `src/features/ia/verificar-yape/recortar-captura.tsx` + `recorte-logica.ts` |
-| Pantalla | `verificar-captura.tsx`, dentro de `src/features/pago-cierre/registrar-pago-yape.tsx` |
+| Imagen opcional en la puerta común | `preguntarAClaude({ ..., imagen: { tipo, base64 } })`: png, jpg o webp de hasta 4 MB (`TIPOS_IMAGEN`, `MAX_BYTES_IMAGEN` e `imagenValida` en `reglas.ts`). Bloque `image` con `source: { type: "base64", media_type, data }` antes del texto del último mensaje, como indica la guía oficial de visión (la API acepta hasta 10 MB en base64 y 8000×8000 px). No cuenta en `MAX_CARACTERES`; el servidor revisa tipo, tamaño y que el contenido sea de ese tipo. Sin `imagen`, nada cambia. |
+| Componente reutilizable | `import { VerificadorYape } from "@/features/ia/verificar-yape"` con `objetivo={{ modo: "COBRO", cuenta }}` (caja) o `{{ modo: "PAGO", pagoId }}` (Yape «Por verificar», OWNER o ADMIN) y `botonConfirmar` |
+| Esquema, instrucciones y comparación (sin IA) | `src/features/ia/verificar-yape/reglas.ts` → `leerRespuesta`, `coincideDestinatario`, `compararCaptura` |
+| Acción de servidor (rol y restaurante de la sesión; cuenta o pago de ese restaurante) | `src/features/ia/verificar-yape/actions.ts` → `verificarCapturaYapeAction` |
+| Saldo, Yape pendiente, n.º repetido (`payments.reference`) y titular (`restaurants.wallet_holder_name`) | `src/features/ia/verificar-yape/datos.ts` (consultas fijas) |
+| Recorte con canvas y pointer events (dedo, mouse y flechas) | `recortar-captura.tsx` + `recorte-logica.ts` |
 | Pruebas | `tests/unit/verificar-yape-*.test.ts`, `tests/e2e/verificar-yape.spec.ts` |
 
-Resultado en pantalla:
+Salida estructurada: `{ monto, numeroOperacion, destinatario, fecha, legible }`. Resultado en pantalla:
 
-- **Coincide**: monto igual al saldo, pago de las últimas 2 horas (hora de Lima; se aceptan hasta
-  10 min «en el futuro» por el reloj del celular) y n.º de operación que no está en otro pago Yape
-  del restaurante (los rechazados no cuentan).
-- **Revisar: <motivo>**: por ejemplo «el monto no coincide (captura S/ 25.00, cuenta S/ 30.00)»,
-  «el pago es de hace más de 2 horas», «n.º de operación ya usado» o «no se ve el monto».
-- **No se pudo leer**: la imagen no es una constancia legible.
+- 🟢 **Coincide**: monto igual al esperado (saldo de la cuenta o monto del Yape registrado), fecha
+  de hoy (hora de Lima), destinatario igual al titular guardado y n.º de operación nuevo.
+- 🔴 **No coincide: <motivo>**: «el monto no coincide (captura S/ 25.00, cuenta S/ 30.00)», «la fecha
+  no es de hoy (captura 28/11/2026)», «el destinatario no coincide (…)» o «no se ve el monto».
+- 🟠 **Posible duplicado**: el n.º de operación ya está en otro pago Yape del restaurante (los
+  rechazados no cuentan). Gana sobre «No coincide» y suma los demás motivos.
+- **No se pudo leer** (aviso aparte, no es un estado): captura ilegible o IA caída (sin clave real,
+  límite o error). Los campos quedan vacíos para escribirlos a mano, como antes.
+
+El destinatario se compara sin tildes ni mayúsculas y acepta nombres cortados («Juan P.» = «Juan
+Pérez López»). Si el restaurante no tiene titular guardado, se muestra «Destinatario en la captura:
+…, verifica que sea el Yape del negocio» y no cambia el estado.
 
 Reglas: esfuerzo `"low"`, `maxTokens: 300`, código de uso `verificar-yape`. Lo que dice Claude se
-valida campo por campo; un n.º de operación que parece celular o correo se descarta. Si la IA
-falla (sin clave real, límite o error), el n.º de operación queda vacío y la caja escribe todo a
-mano, como antes. En modo simulado, la «lectura» devuelve el saldo de la cuenta, la hora actual y
-un n.º de 8 dígitos que sale de la imagen (la misma captura da el mismo n.º): así el E2E prueba
-«Coincide» y, verificando otra vez la misma captura ya registrada, «Revisar».
+valida campo por campo; un n.º de operación que parece celular o correo se descarta y al destinatario
+se le quitan números. En modo simulado la «lectura» es perfecta (monto esperado, hoy, el titular y un
+n.º de 8 dígitos que sale de la imagen): así el E2E prueba «Coincide» y, verificando otra vez la misma
+captura ya registrada, «Posible duplicado».
 
 El recorte se envía como webp (o jpeg) de hasta 900 KB y 1600 px por lado, por debajo del límite
 de 1 MB de las acciones de servidor: no hizo falta cambiar `next.config.ts`.
