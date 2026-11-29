@@ -341,3 +341,33 @@ captura ya registrada, «Posible duplicado».
 
 El recorte se envía como webp (o jpeg) de hasta 900 KB y 1600 px por lado, por debajo del límite
 de 1 MB de las acciones de servidor: no hizo falta cambiar `next.config.ts`.
+
+## 11. Cuadre de caja con Toqui (US-167)
+
+En `/caja`, debajo de «Cuentas por cobrar o cerrar», la sección **«Cuadre del día»** muestra lo que
+calcula la **base** (nunca la IA), en hora de Lima y solo con pagos confirmados:
+
+- **Efectivo esperado**: pagos en efectivo confirmados hoy (lo cobrado: recibido − vuelto).
+- **Efectivo contado**: lo que la caja cuenta y escribe (no se guarda). Se valida en el servidor
+  (número ≥ 0, máx. 2 decimales) y da la **diferencia**: ✓ cuadra (verde), ✕ falta dinero (rojo) o
+  ! sobra dinero (naranja), con el monto. Sin efectivo contado no hay diferencia.
+- **Yape y tarjeta** confirmados hoy, y **qué revisar**: cuentas con saldo, Yapes por verificar,
+  cerradas hoy con excepción, pagos rechazados hoy y devoluciones hechas hoy (no se sabe si fueron
+  en efectivo: por eso no se restan del esperado).
+
+**«Explicar con Toqui»**: Claude explica esos números y sugiere qué revisar («Revisa la cuenta de la
+Mesa 3»). Solo recibe totales y referencias de cuentas («Mesa 3», «Para llevar N.º 5 · 29/11»), sin
+nombres, correos ni teléfonos. Después de la respuesta, `cifrasInventadas` revisa que **cada número**
+del texto esté en los datos enviados; si no, se muestra un mensaje genérico. Si la IA falla, el
+cuadre se ve igual y solo no aparece la explicación.
+
+| Qué | Dónde |
+|---|---|
+| Cálculo (función pura) | `src/features/cuadre-caja/cuadre-logica.ts` → `armarCuadre`, `leerEfectivoContado`, `calcularDiferencia` |
+| Consultas fijas (solo lectura) | `src/features/cuadre-caja/cuadre.ts` → `obtenerCuadreDia` |
+| Datos para Toqui y chequeo de cifras | `src/features/cuadre-caja/toqui-logica.ts` → `datosParaToqui`, `cifrasInventadas` |
+| Acciones (CASHIER, ADMIN y OWNER; restaurante de la sesión) | `src/features/cuadre-caja/actions.ts` |
+| Componente reutilizable | `src/features/cuadre-caja/cuadre-dia.tsx` → `CuadreDelDia` |
+| Pruebas | `tests/unit/cuadre-caja-*.test.ts`, `tests/e2e/cuadre-caja.spec.ts` |
+
+Reglas: esfuerzo `"low"`, `maxTokens: 400`, código de uso `cuadre-caja`. Sin migración.
