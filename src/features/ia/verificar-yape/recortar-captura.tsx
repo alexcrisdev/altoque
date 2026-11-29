@@ -47,6 +47,7 @@ export function RecortarCaptura({ alRecortar, deshabilitado = false }: {
   const lienzoOriginal = useRef<HTMLCanvasElement>(null);
   const lienzoRecorte = useRef<HTMLCanvasElement>(null);
   const decodificada = useRef<ImageBitmap | null>(null);
+  const entradaRef = useRef<HTMLInputElement>(null);
 
   // Libera la imagen decodificada al cambiarla (en cambiarOriginal) o al salir de la pantalla.
   useEffect(() => () => decodificada.current?.close(), []);
@@ -64,8 +65,7 @@ export function RecortarCaptura({ alRecortar, deshabilitado = false }: {
     alRecortar(imagen ? { imagen } : null);
   }
 
-  async function elegir(evento: React.ChangeEvent<HTMLInputElement>) {
-    const entrada = evento.target;
+  async function procesar(entrada: HTMLInputElement) {
     const archivo = entrada.files?.[0];
     setError("");
     setZona(null);
@@ -85,6 +85,17 @@ export function RecortarCaptura({ alRecortar, deshabilitado = false }: {
       entrada.value = "";
     }
   }
+
+  async function elegir(evento: React.ChangeEvent<HTMLInputElement>) {
+    await procesar(evento.target);
+  }
+
+  // Un archivo elegido antes de que React active la pantalla (conexión lenta) no dispara onChange:
+  // se procesa una vez al montar.
+  useEffect(() => {
+    if (entradaRef.current?.files?.length) void procesar(entradaRef.current);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- solo al montar
+  }, []);
 
   const punto = (e: React.PointerEvent) => aFraccion(e.clientX, e.clientY, e.currentTarget.getBoundingClientRect());
 
@@ -144,6 +155,7 @@ export function RecortarCaptura({ alRecortar, deshabilitado = false }: {
       <label className="block text-sm font-medium">
         Captura del Yape (PNG, JPG o WEBP, hasta 4 MB)
         <input
+          ref={entradaRef}
           type="file"
           accept="image/png,image/jpeg,image/webp"
           onChange={elegir}

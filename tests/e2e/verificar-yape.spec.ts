@@ -1,7 +1,7 @@
 import { expect, type Page } from "@playwright/test";
 import { randomBytes } from "node:crypto";
 import { deflateSync } from "node:zlib";
-import { test, TOKEN_MESA, prepararCarrito, confirmarYVerificar } from "./ayuda";
+import { test, TOKEN_MESA, prepararCarrito, confirmarYVerificar, pedidosPropios } from "./ayuda";
 import { cuentaPropia, prepararRecuperacion, rutaAdmin, saldoVisible, textoSoles } from "./pago-ayuda";
 
 // US-166: verificador de captura de Yape con IA_SIMULADA=1 (nunca llama a Claude). Solo Supabase local.
@@ -45,6 +45,15 @@ function capturaFalsa(ancho = 240, alto = 480) {
   ]);
 }
 
+/** Sube la captura y espera la zona de recorte (reintenta si la pantalla aún no estaba activa). */
+async function subirCaptura(page: Page, captura: { name: string; mimeType: string; buffer: Buffer }) {
+  const zona = page.getByTestId("zona-recorte").getByRole("img", { name: "Captura del Yape para recortar" });
+  await expect(async () => {
+    await page.getByLabel(/^Captura del Yape/).setInputFiles(captura);
+    await expect(zona).toBeVisible({ timeout: 3000 });
+  }).toPass({ timeout: 30_000 });
+}
+
 /** Arrastra con el DEDO (pointer events de tipo touch) de una fracción a otra de la zona de recorte. */
 async function recortarConDedo(page: Page, desde: [number, number], hasta: [number, number]) {
   const zona = page.getByTestId("zona-recorte");
@@ -60,6 +69,23 @@ async function recortarConDedo(page: Page, desde: [number, number], hasta: [numb
 
 test("US-166: la caja recorta con el dedo a 360 px, la IA simulada dice «Coincide» y luego «Posible duplicado»", async ({ page, pedido }) => {
   prepararRecuperacion(pedido);
+  // Corre ANTES que prepararRecuperacion (la limpieza va en orden inverso): la caja no puede rechazar
+  // el Yape que ella misma registró, así que el admin rechaza los Yapes que hayan quedado pendientes.
+  pedido.alLimpiar(async () => {
+    const propios = await pedidosPropios(pedido.admin, pedido.marca);
+    const sesion = propios[0]?.table_session_id;
+    if (!sesion) return;
+    const { data, error } = await pedido.admin.from("payments").select("id")
+      .eq("table_session_id", sesion).eq("method", "YAPE").eq("status", "PENDING");
+    if (error) throw new Error("No se pudieron revisar los Yapes pendientes de la prueba.");
+    if (!data.length) return;
+    const admin = await pedido.staff("admin");
+    await admin.goto(rutaAdmin(`/caja/mesa/${sesion}`));
+    for (let quedan = data.length; quedan > 0; quedan--) {
+      await admin.getByRole("button", { name: "Rechazar", exact: true }).first().click();
+      await expect(admin.getByRole("button", { name: "Rechazar", exact: true })).toHaveCount(quedan - 1);
+    }
+  });
   await pedido.abrirMesa();
   await prepararCarrito(page, TOKEN_MESA, pedido);
   await confirmarYVerificar(page, pedido);
@@ -81,7 +107,7 @@ test("US-166: la caja recorta con el dedo a 360 px, la IA simulada dice «Coinci
 
   await test.step("el recorte es obligatorio", async () => {
     await expect(verificar).toBeDisabled();
-    await caja.getByLabel(/^Captura del Yape/).setInputFiles(captura);
+    await subirCaptura(caja, captura);
     await expect(recortar).toBeDisabled(); // sin zona marcada no se puede recortar
     await expect(verificar).toBeDisabled();
     await recortarConDedo(caja, DESDE, HASTA);
@@ -109,7 +135,7 @@ test("US-166: la caja recorta con el dedo a 360 px, la IA simulada dice «Coinci
     // Mismo archivo y mismo recorte → mismo n.º simulado, que ya quedó en un pago Yape del restaurante.
     await caja.reload();
     await caja.getByText("Yape", { exact: true }).click();
-    await caja.getByLabel(/^Captura del Yape/).setInputFiles(captura);
+    await subirCaptura(caja, captura);
     await recortarConDedo(caja, DESDE, HASTA);
     await recortar.click();
     await verificar.click();
@@ -121,7 +147,7 @@ test("US-166: la caja recorta con el dedo a 360 px, la IA simulada dice «Coinci
   await test.step("Cuentas del admin: la misma captura coincide con el Yape registrado (no es duplicado de sí mismo)", async () => {
     const admin = await pedido.staff("admin");
     await admin.goto(rutaAdmin(p.ruta));
-    await admin.getByLabel(/^Captura del Yape/).setInputFiles(captura);
+    await subirCaptura(admin, captura);
     await recortarConDedo(admin, DESDE, HASTA);
     await admin.getByRole("button", { name: "Recortar", exact: true }).click();
     await admin.getByRole("button", { name: "Verificar captura", exact: true }).click();

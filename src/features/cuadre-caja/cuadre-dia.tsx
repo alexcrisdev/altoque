@@ -86,8 +86,8 @@ export function CuadreDelDia({ inicial }: { inicial: CuadreDia }) {
       <dl className="mt-4 grid gap-2 sm:grid-cols-3">
         {[
           ["Efectivo esperado", cuadre.efectivoCentimos],
-          ["Yape", cuadre.yapeCentimos],
-          ["Tarjeta", cuadre.tarjetaCentimos],
+          ["Yape confirmado", cuadre.yapeCentimos],
+          ["Tarjeta confirmada", cuadre.tarjetaCentimos],
         ].map(([nombre, centimos]) => (
           <div key={nombre} className="rounded-xl border border-borde bg-superficie-suave p-3">
             <dt className="text-sm text-texto-suave">{nombre}</dt>
