@@ -22,6 +22,8 @@ export const TUTORIALES_ADMIN: Tutorial[] = [
   {
     id: "crear-mesa", grupo: "Mesas y QR", nombre: "Crear una mesa", ruta: R.mesas,
     claves: [["creo", "mesa"], ["crear", "mesa"], ["nueva", "mesa"], ["agregar", "mesa"], ["agrego", "mesa"], ["anadir", "mesa"], ["anado", "mesa"]],
+    descripcion: "Registra una mesa nueva del salón con su número, forma y sillas. Ej.: «tengo una mesa más», "
+      + "«amplié el local y puse más mesas», «cómo registro la mesa 12», «falta una mesa en el plano».",
     pasos: [
       { objetivo: "agregar-mesa", texto: "Toca «Agregar mesa» para abrir el formulario.", avanza: tocar },
       { objetivo: "mesa-local-numero", texto: "Elige el local y escribe el número de la mesa.", avanza: completar },
@@ -33,6 +35,9 @@ export const TUTORIALES_ADMIN: Tutorial[] = [
   {
     id: "generar-qr", grupo: "Mesas y QR", nombre: "Generar e imprimir el QR de una mesa", ruta: R.mesas,
     claves: [["qr", "mesa"], ["genero", "qr"], ["generar", "qr"], ["imprimir", "qr"], ["imprimo", "qr"], ["descargar", "qr"], ["descargo", "qr"], ["codigo", "qr"]],
+    descripcion: "Genera el código QR de una mesa para imprimirlo: el cliente lo escanea y pide desde su celular. "
+      + "Ej.: «que mis clientes pidan desde su celular en la mesa», «código para las mesas», «el cartelito para escanear», "
+      + "«el QR impreso ya no funciona».",
     pasos: [
       {
         objetivo: "plano-mesas", texto: "Toca en el plano la mesa que necesita su QR.",
@@ -54,6 +59,8 @@ export const TUTORIALES_ADMIN: Tutorial[] = [
     id: "crear-producto", grupo: "Productos", nombre: "Crear un producto con ✨ Autocompletar", ruta: R.productos,
     claves: [["creo", "producto"], ["crear", "producto"], ["nuevo", "producto"], ["agregar", "producto"], ["agrego", "producto"], ["autocompletar"],
       ["cargar", "producto"], ["cargo", "producto"], ["creo", "plato"], ["crear", "plato"], ["nuevo", "plato"], ["agregar", "plato"], ["agrego", "plato"]],
+    descripcion: "Agrega un plato o bebida a la carta; la IA llena la descripción y los ingredientes. "
+      + "Ej.: «subir mi carta», «poner un plato nuevo en el menú», «vendo una bebida que no aparece», «llenar la descripción sola».",
     pasos: [
       { objetivo: "categorias-producto", texto: "Toca la categoría del producto (por ejemplo, Platos de fondo).", avanza: tocar },
       { objetivo: "nombre-producto", texto: "Escribe el nombre del producto, por ejemplo «Lomo saltado».", avanza: completar },
@@ -74,6 +81,9 @@ export const TUTORIALES_ADMIN: Tutorial[] = [
     // Con verbo: «¿cuánto stock me queda?» es una métrica, no un tutorial.
     claves: [["registrar", "stock"], ["registro", "stock"], ["poner", "stock"], ["pongo", "stock"], ["cargar", "stock"], ["cargo", "stock"],
       ["actualizar", "stock"], ["actualizo", "stock"], ["rellenar", "stock"]],
+    descripcion: "Anota cuántas unidades de cada plato se pueden vender hoy; al llegar a 0 sale agotado. "
+      + "Ej.: «cómo pongo cuántos platos tengo hoy», «hoy solo preparé 20 ceviches», «poner la cantidad del día», "
+      + "«que no me pidan más de lo que tengo».",
     pasos: [
       {
         objetivo: "rellenar-stock", opcional: true,
@@ -96,6 +106,8 @@ export const TUTORIALES_ADMIN: Tutorial[] = [
     id: "verificar-yape", grupo: "Cuentas y pagos", nombre: "Verificar un pago Yape", ruta: R.cuentas,
     claves: [["verificar", "yape"], ["verifico", "yape"], ["confirmar", "yape"], ["confirmo", "yape"], ["yape", "pendiente"],
       ["verifico", "pago"], ["verificar", "pago"], ["confirmar", "pago"], ["confirmo", "pago"]],
+    descripcion: "Confirma o rechaza un pago Yape que caja anotó y está «por verificar». "
+      + "Ej.: «cómo sé si el cliente sí me yapeó», «revisar que llegó la plata», «hay un pago pendiente de confirmar».",
     pasos: [
       {
         objetivo: "cuenta-yape", texto: "Caja registró un Yape y quedó «Por verificar». Toca la cuenta que lo tiene.", avanza: tocar,
@@ -120,6 +132,8 @@ export const TUTORIALES_ADMIN: Tutorial[] = [
     id: "configurar-mostrador", grupo: "Para llevar", nombre: "Configurar el mostrador para llevar", ruta: R.mesas,
     claves: [["configurar", "mostrador"], ["configuro", "mostrador"], ["configurar", "para", "llevar"], ["configuro", "para", "llevar"],
       ["qr", "del", "mostrador"], ["datos", "para", "llevar"], ["telefono", "obligatorio"], ["nombre", "obligatorio"]],
+    descripcion: "Prepara el QR del mostrador y elige qué datos da el cliente que pide para llevar. "
+      + "Ej.: «que pidan para llevar desde la caja», «pedir el teléfono a los que llevan», «QR para la barra».",
     pasos: [
       { objetivo: "zona-mostrador", texto: "Toca «Mostrador».", avanza: tocar },
       { objetivo: "estacion-mostrador", texto: "Toca el mostrador para abrir su ficha.", avanza: { tipo: "aparece", selector: FICHA } },

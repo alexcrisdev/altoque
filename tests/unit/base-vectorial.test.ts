@@ -271,6 +271,18 @@ describe("preguntarAToquiAdmin con opiniones y manual", () => {
     expect(m.crear.mock.calls[0][0].output_config.format.schema.properties.tutorial.enum).toContain("ninguno");
   });
 
+  it("US-154: las instrucciones del clasificador traen los ejemplos y son fijas (en caché)", async () => {
+    m.crear.mockResolvedValue(respuestaClaude(JSON.stringify({ tutorial: "generar-qr" })));
+    await preguntarAToquiAdmin([{ rol: "usuario", texto: "¿Cómo hago para que mis clientes pidan desde su celular en la mesa?" }]);
+    await preguntarAToquiAdmin([{ rol: "usuario", texto: "¿Cómo pongo cuántos platos tengo hoy?" }]);
+    const [primera, segunda] = m.crear.mock.calls.map(([p]) => p.system[0]);
+    expect(primera.text).toContain("código para las mesas");
+    expect(primera.text).toContain("cómo pongo cuántos platos tengo hoy");
+    expect(primera.text).not.toContain("celular en la mesa?"); // la pregunta va en el mensaje, no en las instrucciones
+    expect(segunda).toEqual(primera);
+    expect(primera.cache_control).toEqual({ type: "ephemeral" });
+  });
+
   it("sin fragmentos parecidos: respuesta fija y NO se llama a Claude", async () => {
     m.rpc.mockImplementation((nombre: string) => Promise.resolve(nombre === "buscar_fragmentos_ia" ? { data: [], error: null } : { data: [], error: null }));
     expect(await preguntarAToquiAdmin([{ rol: "usuario", texto: "¿Qué dicen de la limpieza?" }]))

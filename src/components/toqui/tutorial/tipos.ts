@@ -47,6 +47,11 @@ export type Tutorial = {
    * algún grupo. Gana el grupo más largo (el más específico). Gratis: no usa IA.
    */
   claves: string[][];
+  /**
+   * Para que Claude reconozca el tutorial: qué logra y cómo lo pediría alguien con sus palabras
+   * (ej. «que mis clientes pidan desde su celular»). Va en las instrucciones fijas (en caché).
+   */
+  descripcion?: string;
   pasos: PasoTutorial[];
   /** Mensaje al terminar. */
   final: string;

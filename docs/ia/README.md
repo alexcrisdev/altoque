@@ -251,6 +251,8 @@ coincidencia, Claude devuelve un id de la lista o «ninguno» (un id inventado c
    {
      id: "crear-combo", grupo: "Productos", nombre: "Crear un combo", ruta: "/admin/productos",
      claves: [["crear", "combo"], ["nuevo", "combo"]], // palabras sin tildes; gana el grupo más largo
+     // Para Claude: qué logra y cómo lo pediría alguien con sus palabras (va en las instrucciones fijas).
+     descripcion: "Arma un combo de varios platos a un precio. Ej.: «menú del día», «plato + bebida a precio especial».",
      pasos: [
        { objetivo: "nuevo-combo", texto: "Toca «Nuevo combo».", avanza: { tipo: "tocar" } },
        { objetivo: "precio-combo", texto: "Pon el precio del combo.", avanza: { tipo: "completar" } },

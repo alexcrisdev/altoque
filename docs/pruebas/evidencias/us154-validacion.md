@@ -30,15 +30,29 @@ Pruebas nuevas:
 Las E2E arrancan con la bienvenida ya vista (`storageState` en `playwright.config.ts`) para que su globo no
 tape botones de las demás pruebas; la prueba de US-154 usa un navegador limpio.
 
-## Prueba real con Claude (una sola pregunta)
+## Prueba real con Claude
+
+Servidor local con la clave de `.env.local` y la base local (el conteo de uso quedó en la base local).
+
+**1.ª ronda (solo nombre y pantalla de cada tutorial en las instrucciones):**
 
 | Pregunta | Palabras clave | Claude eligió | Tokens (entrada / salida) |
 |---|---|---|---|
 | ¿Cómo hago para que mis clientes pidan desde su celular en la mesa? | ninguna | `ninguno` | 667 / 16 |
 
-Claude es prudente: no relacionó la pregunta con «Generar e imprimir el QR» y respondió «ninguno», así que
-Toqui siguió al manual de US-153 (en local no hay Edge Function, por eso terminó en «IA no disponible»).
-Con la clave real y la base local, el conteo de uso quedó en la base local.
+Claude fue prudente y respondió «ninguno», así que Toqui siguió al manual de US-153.
+
+**2.ª ronda (cada tutorial con una descripción y ejemplos de cómo lo pediría un dueño):**
+
+| Pregunta | Palabras clave | Claude eligió | Tokens (entrada / salida) |
+|---|---|---|---|
+| ¿Cómo hago para que mis clientes pidan desde su celular en la mesa? | ninguna | `generar-qr` ✔ | 1 287 / 17 |
+| ¿Cómo pongo cuántos platos tengo hoy? | ninguna | `stock-del-dia` ✔ | 1 280 / 19 |
+
+En las dos, Toqui ofreció «Guíame / Solo explícame» sin una segunda llamada (`us154-claude-elige-escritorio.png`).
+Las instrucciones solo dependen de la lista escrita en código (sin fecha ni pregunta), así que son idénticas
+en cada llamada y van con `cache_control` (una prueba unitaria lo revisa). La entrada es la suma de tokens
+normales y de caché. Con los precios de Haiku 5.5, cada elección cuesta ≈ US$ 0.00014.
 
 ## Capturas
 
@@ -46,6 +60,7 @@ Con la clave real y la base local, el conteo de uso quedó en la base local.
   (✨ Autocompletar resaltado, globo al costado o encima).
 - `us154-primeros-pasos-360.png` / `us154-primeros-pasos-escritorio.png`: lista con 2 de 5 (40 %).
 - `us154-que-es-esto-360.png` / `us154-que-es-esto-escritorio.png`: lupa sobre «Editar plano».
+- `us154-claude-elige-escritorio.png`: Toqui ofrece «Guíame» después de que Claude eligió el tutorial.
 
 Las mesas 9xx de las capturas las creó la E2E en la base local (se borra con `supabase db reset`).
 En las capturas se salió del tutorial con Escape antes de guardar.

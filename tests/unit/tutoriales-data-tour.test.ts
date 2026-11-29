@@ -42,6 +42,12 @@ describe("tutoriales del admin", () => {
       }
     });
 
+    if (!tutorial.oculto) {
+      it(`«${tutorial.nombre}»: tiene descripción con ejemplos para que Claude lo reconozca`, () => {
+        expect(tutorial.descripcion).toMatch(/Ej\.: «.+».*«.+»/);
+      });
+    }
+
     it(`«${tutorial.nombre}»: empieza en una pantalla del admin y nunca deja un paso sin texto`, () => {
       expect(RUTAS_ADMIN).toContain(tutorial.ruta.split("?")[0]);
       for (const paso of tutorial.pasos) {

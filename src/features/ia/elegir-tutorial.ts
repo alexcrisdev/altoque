@@ -10,15 +10,22 @@ import type { UsoIA } from "./reglas";
 
 export const MAX_TOKENS_ELECCION = 60;
 
-/** Instrucciones fijas por panel (la lista no cambia, así quedan en caché). */
+/**
+ * Instrucciones fijas por panel: solo dependen de la lista escrita en código (nada de fechas ni de
+ * la pregunta), así son idénticas en cada llamada y quedan en caché.
+ */
 export function instruccionesEleccion(tutoriales: readonly Tutorial[]): string {
-  const lista = elegibles(tutoriales).map((t) => `- ${t.id}: ${t.nombre} (pantalla ${t.grupo})`).join("\n");
+  const lista = elegibles(tutoriales)
+    .map((t) => `- ${t.id}: ${t.nombre} (pantalla ${t.grupo}).${t.descripcion ? ` ${t.descripcion}` : ""}`)
+    .join("\n");
   return `Eres el clasificador de tutoriales de Toqui, el asistente de AlToque (pedidos por QR para restaurantes).
-Lee la pregunta del usuario y decide si pide aprender a HACER una de estas tareas en la pantalla:
+Lee la pregunta del dueño o administrador y decide si quiere aprender a HACER una de estas tareas en la pantalla.
+Cada tarea dice qué logra y ejemplos de cómo la pediría alguien con sus propias palabras:
 ${lista}
 
-Responde solo con el id de la tarea que pide. Si pide otra cosa (cifras, opiniones, una tarea que no está en la lista)
-o no estás seguro, responde "${NINGUNO}". Nunca inventes un id.`;
+Elige la tarea aunque la pregunta use otras palabras, si lo que quiere lograr es eso.
+Responde "${NINGUNO}" si pide cifras o resultados (ventas, cuánto queda, qué se vendió), opiniones de clientes,
+una tarea que no está en la lista, o si no estás seguro. Responde solo con el id. Nunca inventes un id.`;
 }
 
 /**
