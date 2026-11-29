@@ -40,8 +40,49 @@ tocados, sin errores.
 > Supabase local con migraciones y seed. No se corrió en la máquina de Verónica (no hay Docker) y
 > nunca se corre contra la base compartida.
 
-## Prueba real con Claude
+## Prueba real con Claude (29/11/2026)
 
-Pendiente: una sola vez al final, con la clave local de Verónica y 2 o 3 capturas de prueba suyas
-(no de clientes). Solo hasta «Verificar captura», nunca «Registrar Yape». Capturas a 360 px y en
-escritorio, y los tokens de cada consulta.
+Entorno: `npm run dev` local con la clave de Verónica (Claude Haiku 5.5), base compartida,
+restaurante demo, sesión de **caja demo**. Autorizado por Alexander.
+
+- **Pedido de prueba:** «para llevar» creado desde la app (pedido asistido del mesero): **N.º 7,
+  1 × Chicha morada, S/ 12.00**. Se **canceló** desde la app (admin) al terminar, con el motivo
+  «PRUEBA US-166…». Un primer intento (pedido N.º 6, igual) se canceló sin llamar a Claude: el
+  script de prueba arrastraba fuera de la imagen; se corrigió con eventos de dedo, como el E2E.
+- **Solo hasta «Verificar captura». «Registrar Yape» no se pulsó nunca**: no se registró ningún pago.
+- **Capturas:** 3 constancias «¡Yapeaste!» propias de Verónica (no de clientes), recortadas desde
+  el monto hasta el n.º de operación. Se borraron de la computadora al terminar y nunca estuvieron
+  dentro del proyecto.
+
+| # | Pantalla | Captura (lo que dice) | Lectura de Claude | Resultado | Entrada | Salida | Tiempo |
+|---|---|---|---|---|---|---|---|
+| 1 | 360 px | S/ 100 · 21/11/2026 · op. 02196377 | S/ 100.00 · 21/11/2026 · 02196377 · destinatario leído | 🔴 No coincide: monto (captura S/ 100.00, cuenta S/ 12.00); fecha no es de hoy; destinatario no coincide | 1 466 | 246 | 7.1 s |
+| 2 | escritorio | S/ 250 · 08/11/2026 · op. 11886857 | S/ 250.00 · 08/11/2026 · 11886857 · destinatario leído | 🔴 No coincide: monto (captura S/ 250.00, cuenta S/ 12.00); fecha no es de hoy; destinatario no coincide | 1 466 | 291 | 6.7 s |
+| 3 | 360 px | S/ 12 · 20/11/2026 · op. 17534456 | S/ 12.00 · 20/11/2026 · 17534456 · destinatario leído | 🔴 No coincide: fecha no es de hoy; destinatario no coincide (**el monto sí coincide**) | 1 466 | 276 | 4.5 s |
+
+Total: **4 398 tokens de entrada y 813 de salida** (≈ US$ 0.0008). Los registros del servidor solo
+tienen función, modelo, resultado y tokens (sin imagen ni texto).
+
+¿Tiene sentido? Sí. Claude leyó bien los 3 montos, las 3 fechas y los 3 n.º de operación, y no
+devolvió el celular (los campos propuestos fueron solo monto y n.º). El destinatario «no coincide»
+porque los pagos eran a otras personas, no al Yape del restaurante demo: es lo esperado.
+
+Casos que **no** se pudieron ver en la prueba real (sí están en las pruebas automáticas y el E2E):
+
+- **Coincide:** las 3 capturas son de días anteriores y el verificador exige que la fecha sea de hoy.
+- **Posible duplicado:** aparece cuando el n.º ya está en otro pago registrado; como nunca se pulsó
+  «Registrar Yape», no había con qué repetirse.
+
+### Capturas de pantalla
+
+En las 3, el recorte está **borroso** y lo leído entre «» se cambió por «[nombre oculto]» antes de
+la captura, para no guardar nombres ni celulares de terceros. Ese reemplazo también tapó «Registrar
+Yape» en la frase «Revisa los datos y pulsa «…» solo si todo está bien».
+
+- `us166-real-1-360.png`: captura 1 a 360 px, con el resultado «No coincide» y los campos propuestos.
+- `us166-real-2-escritorio.png`: captura 2 en escritorio, recorte y botón «Verificar captura» (el
+  resultado quedó debajo del borde de la ventana; su texto está en la tabla).
+- `us166-real-3-360.png`: captura 3 a 360 px: el monto S/ 12.00 coincide y solo fallan fecha y destinatario.
+
+**Observación:** la salida usó entre 246 y 291 tokens de los 300 permitidos (`MAX_TOKENS`). Si una
+respuesta llega a 300, el JSON queda cortado y sale «No se pudo leer». Conviene subirlo a 400.
