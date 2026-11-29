@@ -13,6 +13,7 @@ import { describirDestino } from "../pedidos/modalidad";
 import { ETIQUETA_TIPO_INCIDENCIA, esIncidenciaDeCocina } from "../pedidos/incidencias";
 import type { PedidoCocina } from "./tipos";
 import { Insignia } from "../../components/ui";
+import { ComandoVozKds } from "./comando-voz-kds";
 
 type Panel = Awaited<ReturnType<typeof obtenerKds>>;
 type Vista = { datos: Panel; cancelados: Record<string, number>; atajos: Record<string, number> };
@@ -208,6 +209,7 @@ export function TableroKds({ inicial, tv }: { inicial: Panel; tv: boolean }) {
 
   return <div data-kds className={`kds-tablero rounded-2xl py-5 [&_button:focus-visible]:outline-4 [&_button:focus-visible]:outline-offset-2 [&_button:focus-visible]:outline-white [&_button:focus-visible]:ring-4 [&_button:focus-visible]:ring-marino ${tv ? "space-y-6 text-2xl lg:text-3xl" : "space-y-5 text-lg"}`}>
     {error && <p role="alert" className="rounded-lg bg-peligro-fondo p-3 text-peligro-texto">{error}</p>}
+    {!tv && <ComandoVozKds pedidos={preparacion} guardando={guardando} confirmar={(pedido) => void guardar(pedido)} />}
     {!tv ? <div className="kds-herramientas flex flex-wrap items-center gap-3">
       <Boton type="button" variante="contorno" tamano="propio" esquina="lg" onClick={habilitarSonido} className="px-4 py-2">{sonido ? "Sonido activado" : "Activar sonido"}</Boton>
       <p>Teclas 1–9: Listo · 0: Deshacer</p>

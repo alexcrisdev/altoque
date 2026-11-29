@@ -1,6 +1,42 @@
 import { test, expect } from "@playwright/test";
 import type {} from "./acciones";
 
+test("US-164 dicta, elige y confirma, con texto de respaldo para Toqui simulado", async ({ page }) => {
+  await page.addInitScript(() => {
+    class MicrofonoSimulado {
+      lang = "";
+      onresult?: (evento: { results: { transcript: string }[][] }) => void;
+      onend?: () => void;
+      start() { setTimeout(() => {
+        this.onresult?.({ results: [[{ transcript: "Mesa tres listo" }]] });
+        this.onend?.();
+      }); }
+      abort() {}
+    }
+    Object.defineProperty(window, "SpeechRecognition", { value: MicrofonoSimulado });
+  });
+  await page.goto("/tests/kds-local/index.html");
+  const voz = page.getByRole("region", { name: "Cocina por voz" });
+  await voz.getByRole("button", { name: "Dictar comando" }).click();
+  await expect(voz.getByText("¿Cuál de estos pedidos quieres marcar listo?")).toBeVisible();
+  await voz.getByRole("button", { name: /Elegir pedido N.º 2 de Mesa 3/ }).click();
+  await voz.getByRole("button", { name: "Cancelar" }).click();
+  expect(await page.evaluate(() => window.kds.llamadas)).toHaveLength(0);
+  await voz.getByLabel("Comando de cocina").fill("Terminé de preparar el pedido número 2");
+  await voz.getByRole("button", { name: "Buscar pedido" }).click();
+  const confirmar = voz.getByRole("button", { name: "¿Marcar listo el pedido N.º 2 de Mesa 3?" });
+  await expect(confirmar).toBeVisible();
+  expect(await page.evaluate(() => window.kds.llamadas)).toHaveLength(0);
+  if (process.env.KDS_CAPTURAR_VOZ === "1") {
+    await page.screenshot({ path: "docs/pruebas/evidencias/us164-simulada-escritorio.png" });
+    await page.setViewportSize({ width: 360, height: 800 });
+    await page.screenshot({ path: "docs/pruebas/evidencias/us164-simulada-360px.png" });
+  }
+  await confirmar.click();
+  await expect(page.getByRole("region", { name: "Listos", exact: true })).toContainText("Pedido N.º 2");
+  expect(await page.evaluate(() => window.kds.llamadas)).toHaveLength(1);
+});
+
 test.beforeEach(async ({ page }) => {
   await page.route("**/*", (route) => new URL(route.request().url()).hostname === "127.0.0.1" ? route.continue() : route.abort());
   await page.addInitScript(() => {
