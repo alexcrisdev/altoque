@@ -98,6 +98,20 @@ describe("preguntarAClaude: respuesta correcta", () => {
     expect(crear.mock.calls[0][0].max_tokens).toBe(4096);
   });
 
+  it("permite desactivar reintentos para limitar la prueba a una solicitud", async () => {
+    crear.mockResolvedValue(respuestaClaude("ok"));
+    await preguntarAClaude({ ...PREGUNTA, reintentos: 0 });
+    expect(opcionesCliente).toHaveBeenCalledWith(expect.objectContaining({ maxRetries: 0 }));
+    expect(crear).toHaveBeenCalledTimes(1);
+  });
+
+  it("permite reservar los tokens para la respuesta sin cambiar otras funciones", async () => {
+    crear.mockResolvedValue(respuestaClaude("ok"));
+    await preguntarAClaude({ ...PREGUNTA, sinRazonamiento: true });
+    expect(crear.mock.calls[0][0].thinking).toEqual({ type: "disabled" });
+    expect(crear.mock.calls[0][0].output_config).toEqual({ effort: "low" });
+  });
+
   it("anota los tokens en la tabla de uso y registra solo datos técnicos", async () => {
     crear.mockResolvedValue(respuestaClaude("Hola"));
     await preguntarAClaude({ ...PREGUNTA, mensajes: [{ rol: "usuario", texto: "Soy ana@correo.pe, cel 987 654 321" }] });
