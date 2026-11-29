@@ -10,8 +10,12 @@ import {
 // US-166: recorte OBLIGATORIO de la captura de Yape con canvas nativo (sin librerías).
 // Pointer events: sirve igual con el dedo, el mouse o un lápiz. También con flechas del teclado.
 // La imagen nunca sale del navegador sin recortar y no se guarda en ningún lado.
+//
+// Seguridad (CodeQL «DOM text reinterpreted as HTML»): el archivo elegido NUNCA se convierte en
+// texto (URL, data URL o HTML) dentro de la página. Se valida su tipo, se decodifica con
+// createImageBitmap y se PINTA en un <canvas>: no hay <img src> ni innerHTML con datos del usuario.
 
-export type Recorte = { imagen: Blob; vista: string };
+export type Recorte = { imagen: Blob };
 
 async function aBlob(canvas: HTMLCanvasElement): Promise<Blob | null> {
   for (const calidad of [0.9, 0.8, 0.7, 0.6, 0.5]) {
@@ -23,39 +27,63 @@ async function aBlob(canvas: HTMLCanvasElement): Promise<Blob | null> {
   return null;
 }
 
+/** Pinta una imagen ya decodificada (o un recorte) en un canvas de la página, a su tamaño real. */
+function pintar(lienzo: HTMLCanvasElement | null, fuente: ImageBitmap | HTMLCanvasElement | null) {
+  if (!lienzo || !fuente) return;
+  lienzo.width = fuente.width;
+  lienzo.height = fuente.height;
+  lienzo.getContext("2d")?.drawImage(fuente, 0, 0);
+}
+
 export function RecortarCaptura({ alRecortar, deshabilitado = false }: {
   alRecortar: (recorte: Recorte | null) => void;
   deshabilitado?: boolean;
 }) {
-  const [original, setOriginal] = useState<string | null>(null);
+  const [original, setOriginal] = useState<ImageBitmap | null>(null);
+  const [recortado, setRecortado] = useState<HTMLCanvasElement | null>(null);
   const [zona, setZona] = useState<Zona | null>(null);
-  const [recorte, setRecorte] = useState<Recorte | null>(null);
   const [error, setError] = useState("");
   const inicio = useRef<Punto | null>(null);
-  const imagenRef = useRef<HTMLImageElement>(null);
+  const lienzoOriginal = useRef<HTMLCanvasElement>(null);
+  const lienzoRecorte = useRef<HTMLCanvasElement>(null);
+  const decodificada = useRef<ImageBitmap | null>(null);
 
-  // Libera las imágenes del navegador al cambiarlas o al salir.
-  useEffect(() => () => { if (original) URL.revokeObjectURL(original); }, [original]);
-  useEffect(() => () => { if (recorte) URL.revokeObjectURL(recorte.vista); }, [recorte]);
+  // Libera la imagen decodificada al cambiarla (en cambiarOriginal) o al salir de la pantalla.
+  useEffect(() => () => decodificada.current?.close(), []);
+  useEffect(() => pintar(lienzoOriginal.current, original), [original, recortado]);
+  useEffect(() => pintar(lienzoRecorte.current, recortado), [recortado]);
 
-  function cambiarRecorte(nuevo: Recorte | null) {
-    setRecorte(nuevo);
-    alRecortar(nuevo);
+  function cambiarOriginal(nueva: ImageBitmap | null) {
+    decodificada.current?.close();
+    decodificada.current = nueva;
+    setOriginal(nueva);
   }
 
-  function elegir(evento: React.ChangeEvent<HTMLInputElement>) {
-    const archivo = evento.target.files?.[0];
+  function cambiarRecorte(lienzo: HTMLCanvasElement | null, imagen: Blob | null) {
+    setRecortado(lienzo);
+    alRecortar(imagen ? { imagen } : null);
+  }
+
+  async function elegir(evento: React.ChangeEvent<HTMLInputElement>) {
+    const entrada = evento.target;
+    const archivo = entrada.files?.[0];
     setError("");
     setZona(null);
-    cambiarRecorte(null);
+    cambiarRecorte(null, null);
+    cambiarOriginal(null);
     if (!archivo) return;
+    // Solo PNG, JPG o WebP de hasta 4 MB (el servidor lo vuelve a revisar).
     if (!archivoValido(archivo.type, archivo.size)) {
       setError(MENSAJE_ARCHIVO);
-      setOriginal(null);
-      evento.target.value = "";
+      entrada.value = "";
       return;
     }
-    setOriginal(URL.createObjectURL(archivo));
+    try {
+      cambiarOriginal(await createImageBitmap(archivo));
+    } catch {
+      setError("No pudimos abrir esa imagen. Prueba con otra captura PNG, JPG o WebP.");
+      entrada.value = "";
+    }
   }
 
   const punto = (e: React.PointerEvent) => aFraccion(e.clientX, e.clientY, e.currentTarget.getBoundingClientRect());
@@ -89,10 +117,9 @@ export function RecortarCaptura({ alRecortar, deshabilitado = false }: {
   }
 
   async function recortar() {
-    const img = imagenRef.current;
-    if (!img || !zonaValida(zona)) return;
+    if (!original || !zonaValida(zona)) return;
     setError("");
-    const { origen, salida } = medidasRecorte(zona, img.naturalWidth, img.naturalHeight);
+    const { origen, salida } = medidasRecorte(zona, original.width, original.height);
     const canvas = document.createElement("canvas");
     canvas.width = salida.ancho;
     canvas.height = salida.alto;
@@ -103,17 +130,13 @@ export function RecortarCaptura({ alRecortar, deshabilitado = false }: {
     }
     contexto.fillStyle = "white";
     contexto.fillRect(0, 0, salida.ancho, salida.alto);
-    contexto.drawImage(img, origen.x, origen.y, origen.ancho, origen.alto, 0, 0, salida.ancho, salida.alto);
+    contexto.drawImage(original, origen.x, origen.y, origen.ancho, origen.alto, 0, 0, salida.ancho, salida.alto);
     const blob = await aBlob(canvas);
     if (!blob) {
       setError("El recorte sigue muy grande. Marca una zona más chica.");
       return;
     }
-    cambiarRecorte({ imagen: blob, vista: URL.createObjectURL(blob) });
-  }
-
-  function volverARecortar() {
-    cambiarRecorte(null);
+    cambiarRecorte(canvas, blob);
   }
 
   return (
@@ -131,7 +154,7 @@ export function RecortarCaptura({ alRecortar, deshabilitado = false }: {
 
       {error && <p role="alert" className="text-peligro-texto">{error}</p>}
 
-      {original && !recorte && (
+      {original && !recortado && (
         <>
           <p id="ayuda-recorte" className="text-sm text-texto-suave">
             Arrastra con el dedo sobre la captura para marcar <strong>solo el monto, el destinatario (a quién se
@@ -152,8 +175,7 @@ export function RecortarCaptura({ alRecortar, deshabilitado = false }: {
             className="relative mx-auto w-full max-w-md cursor-crosshair select-none overflow-hidden rounded-lg border border-borde focus-visible:outline-2 focus-visible:outline-marca"
             style={{ touchAction: "none" }}
           >
-            {/* eslint-disable-next-line @next/next/no-img-element -- imagen local del navegador (blob:), no se optimiza */}
-            <img ref={imagenRef} src={original} alt="Captura del Yape para recortar" draggable={false} className="block h-auto w-full" />
+            <canvas ref={lienzoOriginal} role="img" aria-label="Captura del Yape para recortar" className="block h-auto w-full" />
             {zona && (
               <div
                 aria-hidden="true"
@@ -171,12 +193,12 @@ export function RecortarCaptura({ alRecortar, deshabilitado = false }: {
         </>
       )}
 
-      {recorte && (
+      {recortado && (
         <div className="grid gap-2">
           <p className="text-sm font-medium">Recorte que se enviará a revisar:</p>
-          {/* eslint-disable-next-line @next/next/no-img-element -- imagen local del navegador (blob:) */}
-          <img src={recorte.vista} alt="Recorte de la captura del Yape" className="mx-auto max-h-48 w-auto rounded-lg border border-borde" />
-          <Boton type="button" variante="secundario" onClick={volverARecortar} disabled={deshabilitado}>
+          <canvas ref={lienzoRecorte} role="img" aria-label="Recorte de la captura del Yape"
+            className="mx-auto h-auto max-h-48 w-auto max-w-full rounded-lg border border-borde" />
+          <Boton type="button" variante="secundario" onClick={() => cambiarRecorte(null, null)} disabled={deshabilitado}>
             Volver a recortar
           </Boton>
         </div>

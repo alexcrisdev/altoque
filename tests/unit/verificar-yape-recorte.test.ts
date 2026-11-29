@@ -43,3 +43,16 @@ describe("recorte de la captura", () => {
     expect(medidasRecorte({ x: 0.1, y: 0.1, ancho: 0.5, alto: 0.2 }, 720, 1600).salida).toEqual({ ancho: 360, alto: 320 });
   });
 });
+
+describe("seguridad del recorte (CodeQL: DOM text reinterpreted as HTML)", () => {
+  it("el archivo elegido nunca se vuelve texto en la página: sin <img src>, URLs de objeto, data URL ni innerHTML", async () => {
+    const { readFileSync } = await import("node:fs");
+    const codigo = readFileSync("src/features/ia/verificar-yape/recortar-captura.tsx", "utf8")
+      .replace(/^\s*\/\/.*$/gm, ""); // sin comentarios
+    for (const prohibido of ["<img", "createObjectURL", "readAsDataURL", "innerHTML", "dangerouslySetInnerHTML", "src="]) {
+      expect(codigo, prohibido).not.toContain(prohibido);
+    }
+    expect(codigo).toContain("createImageBitmap");
+    expect(codigo).toContain("archivoValido(archivo.type, archivo.size)");
+  });
+});
