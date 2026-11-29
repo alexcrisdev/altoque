@@ -57,6 +57,9 @@
      sale completo; si lo arrastras, queda donde lo dejes. */
   .toqui-flotante:not([data-movido]) { transform: translateX(55%); }
   .toqui-flotante:not([data-movido]):is([data-saludando="true"], [data-pensando="true"], :focus-within) { transform: translateX(-.5rem); }
+  /* US-154: en celular las preguntas sugeridas van en una fila que se desliza, para dejar sitio al chat. */
+  .toqui-sugerencias { flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; padding-bottom: .125rem; }
+  .toqui-sugerencias > .toqui-chip { flex-shrink: 0; white-space: nowrap; }
 }
 
 @media (prefers-reduced-motion: no-preference) {

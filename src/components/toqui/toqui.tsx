@@ -9,6 +9,9 @@ import { PersonajeToqui } from "./personaje";
 import { useCerrarDialogoAlOcultar } from "../../lib/cerrar-dialogo-al-ocultar";
 import { MensajeFormateado } from "./formato";
 import { historialParaIA, type Linea, type MensajeToqui, type RespuestaToqui } from "./historial";
+import { ListaTutoriales, OfertaTutorial, useGuia, VistaPrimerosPasos } from "./tutorial/guia";
+import { buscarPorClaves, pideListaDeTutoriales } from "./tutorial/logica";
+import type { ConfigGuia } from "./tutorial/tipos";
 import "./toqui.css";
 
 export type ToquiProps = {
@@ -23,12 +26,30 @@ export type ToquiProps = {
   /** Dónde se guarda la posición (una por rol, para que no se pisen). */
   clavePosicion?: string;
   nombre?: string;
+  /**
+   * US-154 (opcional): tutoriales paso a paso, bienvenida, «Primeros pasos» y lupa «¿Qué es esto?».
+   * Son datos escritos en código; ver «Cómo agregar un tutorial» en docs/ia/README.md.
+   */
+  guia?: ConfigGuia;
 };
+
+const CHIP_TUTORIALES = "¿Qué tutoriales tienes?";
 
 const MARGEN = 8;
 const UMBRAL_ARRASTRE = 5; // px: más que esto es arrastre, no toque
 const MAX_CARACTERES_PREGUNTA = 500;
 const MENSAJE_FALLA = "IA no disponible por ahora";
+
+const ofrecer = (nombre: string) => `Tengo un tutorial para eso: «${nombre}». ¿Te guío en la pantalla o solo te explico los pasos?`;
+
+/** US-154: respuesta sin IA (lista de tutoriales o tutorial por palabras clave). null = preguntar al servidor. */
+function respuestaLocal(pregunta: string, guia: ConfigGuia): Linea | null {
+  if (pideListaDeTutoriales(pregunta)) {
+    return { de: "asistente", texto: "Estos son mis tutoriales. Elige uno y te guío paso a paso:", lista: true, local: true };
+  }
+  const tutorial = buscarPorClaves(pregunta, guia.tutoriales);
+  return tutorial ? { de: "asistente", texto: ofrecer(tutorial.nombre), tutorial: tutorial.id, local: true } : null;
+}
 
 function Puntos() {
   return <span className="toqui-puntos" aria-hidden="true"><span /><span /><span /></span>;
@@ -41,6 +62,7 @@ export function Toqui({
   descripcion = "Asistente de AlToque",
   clavePosicion = "altoque:toqui-posicion",
   nombre = "Toqui",
+  guia: configGuia,
 }: ToquiProps) {
   const envoltura = useRef<HTMLDivElement>(null);
   const boton = useRef<HTMLButtonElement>(null);
@@ -59,8 +81,15 @@ export function Toqui({
   // El saludo se muestra en el chat, pero no se manda a la IA (la conversación empieza por el usuario).
   const [lineas, setLineas] = useState<Linea[]>([{ de: "asistente", texto: saludo }]);
   const [texto, setTexto] = useState("");
+  const [vista, setVista] = useState<"chat" | "primeros-pasos">("chat");
   const idTitulo = useId();
   const idCampo = useId();
+  const guia = useGuia(configGuia, {
+    chatAbierto: abierto,
+    cerrarChat: () => { dialogo.current?.close(); setAbierto(false); },
+    devolverFoco: () => boton.current?.focus({ preventScroll: true }),
+    nombre,
+  });
 
   useEffect(() => () => clearTimeout(temporizador.current), []);
 
@@ -100,9 +129,10 @@ export function Toqui({
     if (abierto && !el.open) el.showModal();
     if (!abierto && el.open) el.close();
   }, [abierto]);
-  useEffect(() => { fin.current?.scrollIntoView({ block: "end" }); }, [lineas.length, pensando, abierto]);
+  useEffect(() => { fin.current?.scrollIntoView({ block: "end" }); }, [lineas.length, pensando, abierto, vista]);
 
   function abrirChat() {
+    setVista("chat");
     const r = envoltura.current?.getBoundingClientRect();
     const ancho = 368;
     const alto = Math.min(560, window.innerHeight - 2 * MARGEN);
@@ -120,6 +150,7 @@ export function Toqui({
   // Al tocarlo saluda y luego abre el chat. Con «reducir movimiento» abre directo.
   function tocar() {
     if (saludando) return;
+    if (guia.modoAyuda) { guia.alternarModoAyuda(); return; } // tocarlo sale de la lupa
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) { abrirChat(); return; }
     const r = envoltura.current?.getBoundingClientRect();
     setSaludando(r && r.left + r.width / 2 < window.innerWidth / 2 ? "izquierda" : "derecha");
@@ -134,18 +165,38 @@ export function Toqui({
   async function preguntar(pregunta: string) {
     const limpia = pregunta.trim().slice(0, MAX_CARACTERES_PREGUNTA);
     if (!limpia || pensando) return;
+    setVista("chat");
+    // US-154: la lista y los tutoriales que coinciden por palabras clave se responden aquí, sin IA.
+    if (configGuia) {
+      const local = respuestaLocal(limpia, configGuia);
+      if (local) { setLineas((actuales) => [...actuales, { de: "usuario", texto: limpia, local: true }, local]); return; }
+    }
     const nuevas: Linea[] = [...lineas, { de: "usuario", texto: limpia }];
     setLineas(nuevas);
     setPensando(true);
     let linea: Linea;
     try {
       const r = await responder(historialParaIA(nuevas));
-      linea = r.ok ? { de: "asistente", texto: r.texto } : { de: "aviso", texto: r.motivo };
+      // Solo se ofrece «Guíame» si el id que eligió la IA existe en la lista de este panel.
+      const elegido = r.ok && r.tutorial ? guia.tutorialPorId(r.tutorial) : undefined;
+      linea = !r.ok ? { de: "aviso", texto: r.motivo }
+        : elegido ? { de: "asistente", texto: ofrecer(elegido.nombre), tutorial: elegido.id }
+        : { de: "asistente", texto: r.texto };
     } catch {
       linea = { de: "aviso", texto: MENSAJE_FALLA }; // sin internet o el servidor no respondió
     }
     setLineas((actuales) => [...actuales, linea]);
     setPensando(false);
+  }
+
+  // «Solo explícame»: los pasos escritos en código, nunca generados por la IA.
+  function explicar(id: string) {
+    const tutorial = guia.tutorialPorId(id);
+    if (!tutorial) return;
+    setLineas((actuales) => [...actuales,
+      { de: "usuario", texto: "Solo explícame", local: true },
+      { de: "asistente", texto: `Para «${tutorial.nombre}»:`, pasos: guia.pasosDe(id), local: true },
+    ]);
   }
 
   function enviar(e: FormEvent<HTMLFormElement>) {
@@ -157,7 +208,8 @@ export function Toqui({
 
   return (
     <>
-      <div ref={envoltura} className="toqui-flotante" data-pensando={pensando} data-saludando={!!saludando}
+      <div ref={envoltura} className="toqui-flotante" data-pensando={pensando} data-saludando={!!saludando || guia.burbuja}
+        data-oculto={guia.tourActivo} data-toqui-ui=""
         onKeyDown={(e) => {
           // Escape cancela el saludo antes de que se abra el chat.
           if (e.key === "Escape" && saludando) { clearTimeout(temporizador.current); setSaludando(null); }
@@ -225,10 +277,32 @@ export function Toqui({
             <h2 id={idTitulo} className="font-bold leading-tight">{nombre}</h2>
             <p className="text-xs text-texto-suave">{descripcion}</p>
           </div>
+          {guia.activa && guia.config?.ayudas && (
+            <Boton variante="transparente" tamano="icono" onClick={guia.alternarModoAyuda} aria-pressed={guia.modoAyuda}
+              aria-label="Modo ¿Qué es esto?: toca algo de la pantalla y te explico qué es" title="¿Qué es esto?" className="text-xl">
+              <span aria-hidden="true">🔍</span>
+            </Boton>
+          )}
           <Boton variante="transparente" tamano="icono" onClick={cerrar} aria-label={`Cerrar el chat con ${nombre}`} className="text-xl text-texto">
             <span aria-hidden="true">✕</span>
           </Boton>
         </header>
+        {guia.activa && (guia.primerosPasos.lista.length > 0 || guia.config?.bienvenida) && (
+          <div className="flex flex-wrap gap-1.5 border-b border-borde px-3 py-2">
+            {guia.primerosPasos.lista.length > 0 && (
+              <button type="button" className="toqui-chip" aria-pressed={vista === "primeros-pasos"}
+                onClick={() => setVista(vista === "primeros-pasos" ? "chat" : "primeros-pasos")}>
+                <span aria-hidden="true">📋</span> Primeros pasos · {guia.primerosPasos.progreso.hechos}/{guia.primerosPasos.progreso.total}
+              </button>
+            )}
+            {guia.config?.bienvenida && (
+              <button type="button" className="toqui-chip" onClick={guia.verBienvenida}>
+                <span aria-hidden="true">👋</span> Ver la bienvenida otra vez
+              </button>
+            )}
+          </div>
+        )}
+        {vista === "primeros-pasos" ? <VistaPrimerosPasos guia={guia} idTitulo={`${idTitulo}-pp`} /> : (
         <div className="toqui-mensajes" aria-live="polite">
           {lineas.map((l, i) => (
             <div key={i} className="toqui-fila" data-de={l.de}>
@@ -237,6 +311,9 @@ export function Toqui({
                 // Respuesta de Toqui: negritas y viñetas (elementos de React, sin HTML crudo).
                 <div className="toqui-burbuja toqui-formateado">
                   <span className="sr-only">{`${nombre}: `}</span><MensajeFormateado texto={l.texto} />
+                  {l.pasos && <ol className="mt-1 list-decimal space-y-1 pl-5">{l.pasos.map((p) => <li key={p}>{p}</li>)}</ol>}
+                  {l.tutorial && <OfertaTutorial id={l.tutorial} guia={guia} deshabilitado={pensando} alExplicar={explicar} />}
+                  {l.lista && <ListaTutoriales guia={guia} />}
                 </div>
               ) : (
                 <p className="toqui-burbuja">
@@ -253,12 +330,18 @@ export function Toqui({
           )}
           <div ref={fin} />
         </div>
-        <footer className="grid gap-2 border-t border-borde p-3">
-          {sugerencias.length > 0 && (
-            <div role="group" aria-label="Preguntas sugeridas" className="flex flex-wrap gap-1.5">
+        )}
+        {vista === "chat" && <footer className="grid gap-2 border-t border-borde p-3">
+          {(sugerencias.length > 0 || guia.activa) && (
+            <div role="group" aria-label="Preguntas sugeridas" className="toqui-sugerencias flex flex-wrap gap-1.5">
               {sugerencias.map((s) => (
                 <button key={s} type="button" className="toqui-chip" disabled={pensando} onClick={() => void preguntar(s)}>{s}</button>
               ))}
+              {guia.activa && (
+                <button type="button" className="toqui-chip" disabled={pensando} onClick={() => void preguntar(CHIP_TUTORIALES)}>
+                  <span aria-hidden="true">📚</span> {CHIP_TUTORIALES}
+                </button>
+              )}
             </div>
           )}
           <form onSubmit={enviar} className="flex items-end gap-2">
@@ -267,8 +350,9 @@ export function Toqui({
               autoComplete="off" maxLength={MAX_CARACTERES_PREGUNTA} className="min-w-0 flex-1" />
             <Boton type="submit" disabled={!texto.trim() || pensando}>Enviar</Boton>
           </form>
-        </footer>
+        </footer>}
       </dialog>
+      {guia.capa}
     </>
   );
 }
