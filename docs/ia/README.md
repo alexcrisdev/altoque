@@ -291,6 +291,26 @@ Accesibilidad incluida: Escape sale, el foco va al globo en cada paso, el texto 
 (`aria-live`), sin animaciones ni confeti con «reducir movimiento» y, a 360 px, el globo no tapa el
 elemento resaltado. Lo visto se guarda en `localStorage` con try/catch: si falla, todo sigue funcionando.
 
+## 8b. Resumen de IA del Dashboard (US-155)
+
+- **La base calcula, Claude explica.** `obtenerDashboard` (`src/features/dashboard/dashboard.ts`) saca todos
+  los números del período con las mismas consultas del panel en vivo y de Reportes. `datosParaResumen`
+  (`src/features/ia/resumen-dashboard/logica.ts`) los deja en un JSON chico: montos, conteos y nombres de
+  platos, sin clientes ni personal. Lo que falta no se manda, así Claude no lo menciona.
+- **Instrucciones fijas** en `instrucciones.ts` (en caché de Anthropic); los números van en el mensaje.
+  Esfuerzo `low`, `maxTokens` 600 (el texto pide máx. 80 palabras; el tope cubre también el razonamiento
+  interno de Haiku: con 300 se cortó una vez en la prueba real), función `resumen-dashboard` (cuenta para el
+  límite de uso).
+- **Se guarda en el servidor** con `unstable_cache` (sin migración). La clave es solo restaurante + período
+  (los números van en el cierre de la función): en «Hoy» Claude se llama como mucho una vez cada 30 minutos
+  aunque la pantalla se refresque cada 20 s; un período cerrado (7 días, 30 días, fechas pasadas) se guarda
+  una vez. En Vercel esa caché se comparte entre instancias y sobrevive a los deploys.
+- **«Actualizar resumen»** borra solo esa entrada (`updateTag` con la etiqueta
+  `resumen-dashboard:<restaurante>:<período>`).
+- **Sin ventas no se llama a Claude.** Si Claude falla o está en su límite, el Dashboard se ve igual
+  («Resumen no disponible por ahora») y se espera un minuto antes de reintentar.
+- Con `IA_SIMULADA=1` devuelve un texto fijo («Resumen simulado…»).
+
 ## 9. Pruebas
 
 - `tests/unit/ia-base.test.ts`: respuesta correcta, errores de la API, timeout, límite,
