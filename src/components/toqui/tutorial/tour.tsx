@@ -200,7 +200,7 @@ export function TourToqui({ tutorial, estado, acciones }: { tutorial: Tutorial; 
     };
     cuadro = requestAnimationFrame(ciclo);
     return () => cancelAnimationFrame(cuadro);
-  }, [enRuta, paso]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [enRuta, tutorial.id, estado.paso]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Avance por toque o por lo que se escribe dentro del elemento resaltado.
   useEffect(() => {
@@ -238,7 +238,9 @@ export function TourToqui({ tutorial, estado, acciones }: { tutorial: Tutorial; 
       document.removeEventListener("input", alEscribir, true);
       document.removeEventListener("change", alEscribir, true);
     };
-  }, [enRuta, paso]);
+    // Depende del id del tutorial y del n.º de paso (no del objeto): al guardar, el servidor refresca la
+    // página y manda una copia nueva de la guía; si dependiera del objeto, se cancelaría el avance pendiente.
+  }, [enRuta, tutorial.id, estado.paso]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Escape sale en cualquier momento. Al terminar o al avisar que falta algo, se cierra solo.
   useEffect(() => {
