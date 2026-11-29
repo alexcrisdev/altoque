@@ -119,7 +119,7 @@ export function RecortarCaptura({ alRecortar, deshabilitado = false }: {
   return (
     <div className="grid gap-3">
       <label className="block text-sm font-medium">
-        Captura del Yape (PNG, JPG o WEBP, hasta 2 MB)
+        Captura del Yape (PNG, JPG o WEBP, hasta 4 MB)
         <input
           type="file"
           accept="image/png,image/jpeg,image/webp"

@@ -309,7 +309,7 @@ comparación con la cuenta es **sin IA** y la caja siempre registra con su botó
 
 | Qué | Dónde |
 |---|---|
-| Imagen opcional en la puerta común | `preguntarAClaude({ ..., imagen: { tipo, base64 } })`: png, jpg o webp de hasta 2 MB (`TIPOS_IMAGEN`, `MAX_BYTES_IMAGEN` e `imagenValida` en `reglas.ts`). Va junto al último mensaje del usuario, no cuenta en `MAX_CARACTERES` y el servidor revisa tipo, tamaño y que el contenido sea de ese tipo. Sin `imagen`, nada cambia. |
+| Imagen opcional en la puerta común | `preguntarAClaude({ ..., imagen: { tipo, base64 } })`: png, jpg o webp de hasta 4 MB (`TIPOS_IMAGEN`, `MAX_BYTES_IMAGEN` e `imagenValida` en `reglas.ts`). Va junto al último mensaje del usuario, no cuenta en `MAX_CARACTERES` y el servidor revisa tipo, tamaño y que el contenido sea de ese tipo. Sin `imagen`, nada cambia. |
 | Esquema, instrucciones y comparación (sin IA) | `src/features/ia/verificar-yape/reglas.ts` → `leerRespuesta`, `compararCaptura` |
 | Acción de servidor (rol CAJA, restaurante de la sesión, cuenta de ese restaurante) | `src/features/ia/verificar-yape/actions.ts` → `verificarCapturaYapeAction` |
 | Saldo de la cuenta y n.º repetido (consultas fijas, `payments.reference`) | `src/features/ia/verificar-yape/datos.ts` |

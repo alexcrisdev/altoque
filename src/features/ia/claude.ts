@@ -32,7 +32,7 @@ export type PreguntaIA = {
   /** OPCIONAL (US-156): texto que devuelve el modo simulado para esta HU (por ejemplo, un JSON de prueba). */
   respuestaSimulada?: string;
   /**
-   * OPCIONAL (US-166): una imagen (png, jpg o webp, máx. 2 MB) que va junto al ÚLTIMO mensaje
+   * OPCIONAL (US-166): una imagen (png, jpg o webp, máx. 4 MB) que va junto al ÚLTIMO mensaje
    * del usuario. No cuenta en MAX_CARACTERES. Tipo y tamaño se validan aquí, en el servidor.
    */
   imagen?: ImagenIA;

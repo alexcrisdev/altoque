@@ -74,7 +74,7 @@ export const FUNCION_VALIDA = /^[a-z0-9-]{1,40}$/;
 /** Tipos de imagen que acepta preguntarAClaude y tamaño máximo (bytes reales, no base64). */
 export const TIPOS_IMAGEN = ["image/png", "image/jpeg", "image/webp"] as const;
 export type TipoImagenIA = (typeof TIPOS_IMAGEN)[number];
-export const MAX_BYTES_IMAGEN = 2 * 1024 * 1024;
+export const MAX_BYTES_IMAGEN = 4 * 1024 * 1024; // la API acepta hasta 10 MB en base64 (4 MB ≈ 5.3 MB en base64)
 
 /** Imagen en base64 (sin el prefijo «data:...;base64,»). */
 export type ImagenIA = { tipo: TipoImagenIA; base64: string };

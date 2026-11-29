@@ -6,14 +6,14 @@ export type Punto = { x: number; y: number };
 
 /** Archivo que se puede elegir: los mismos tipos y tope que acepta el servidor. */
 export const TIPOS_ARCHIVO = ["image/png", "image/jpeg", "image/webp"];
-export const MAX_BYTES_ARCHIVO = 2 * 1024 * 1024;
+export const MAX_BYTES_ARCHIVO = 4 * 1024 * 1024;
 /** Lo que se envía: menos de 1 MB (límite de las acciones de servidor) con margen. */
 export const MAX_BYTES_RECORTE = 900 * 1024;
 export const LADO_MAXIMO = 1600; // px del recorte enviado
 export const ZONA_MINIMA = 0.04; // zonas más chicas que el 4 % de un lado no sirven
 const PASO = 0.02; // flechas del teclado: 2 % por toque
 
-export const MENSAJE_ARCHIVO = "Elige una captura PNG, JPG o WEBP de hasta 2 MB.";
+export const MENSAJE_ARCHIVO = "Elige una captura PNG, JPG o WEBP de hasta 4 MB.";
 
 export function archivoValido(tipo: string, bytes: number): boolean {
   return TIPOS_ARCHIVO.includes(tipo) && bytes > 0 && bytes <= MAX_BYTES_ARCHIVO;

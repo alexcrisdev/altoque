@@ -22,7 +22,7 @@ export type RespuestaVerificarYape =
 
 const MENSAJE_SIN_PERMISO = "Solo caja puede verificar capturas de Yape.";
 const MENSAJE_CUENTA = "Esta cuenta no está abierta en tu restaurante.";
-const MENSAJE_IMAGEN = "Sube una captura PNG, JPG o WEBP de hasta 2 MB.";
+const MENSAJE_IMAGEN = "Sube una captura PNG, JPG o WEBP de hasta 4 MB.";
 
 const fallo = (codigo: Extract<RespuestaVerificarYape, { ok: false }>["codigo"], mensaje: string): RespuestaVerificarYape =>
   ({ ok: false, codigo, mensaje, lectura: LECTURA_VACIA });

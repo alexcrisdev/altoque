@@ -298,7 +298,7 @@ describe("preguntarAClaude: imagen opcional (US-166)", () => {
     ["el contenido no es del tipo dicho", { tipo: "image/jpeg", base64: PNG.base64 }],
     ["base64 inválido", { tipo: "image/png", base64: "no es base64 !!!" }],
     ["vacía", { tipo: "image/png", base64: "" }],
-    ["más de 2 MB", { tipo: "image/png", base64: Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47]), Buffer.alloc(MAX_BYTES_IMAGEN)]).toString("base64") }],
+    ["más de 4 MB", { tipo: "image/png", base64: Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47]), Buffer.alloc(MAX_BYTES_IMAGEN)]).toString("base64") }],
   ])("rechaza sin llamar a Claude ni a la base: %s", async (_caso, imagen) => {
     const r = await preguntarAClaude({ ...PREGUNTA, imagen: imagen as PreguntaIA["imagen"] });
     expect(r).toEqual({ ok: false, motivo: MENSAJE_NO_DISPONIBLE });
@@ -306,7 +306,7 @@ describe("preguntarAClaude: imagen opcional (US-166)", () => {
     expect(rpc).not.toHaveBeenCalled();
   });
 
-  it("acepta png, jpg y webp de hasta 2 MB exactos", () => {
+  it("acepta png, jpg y webp de hasta 4 MB exactos", () => {
     for (const imagen of [PNG, JPG, WEBP]) expect(imagenValida(imagen)).toBe(true);
     const justo = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.alloc(MAX_BYTES_IMAGEN - 3)]).toString("base64");
     expect(bytesDeBase64(justo)).toBe(MAX_BYTES_IMAGEN);

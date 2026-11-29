@@ -7,7 +7,7 @@ import {
 const CAJA = { left: 10, top: 20, width: 340, height: 680 }; // imagen a 360 px de ancho
 
 describe("recorte de la captura", () => {
-  it("solo acepta png, jpg y webp de hasta 2 MB", () => {
+  it("solo acepta png, jpg y webp de hasta 4 MB", () => {
     expect(archivoValido("image/png", 1000)).toBe(true);
     expect(archivoValido("image/webp", MAX_BYTES_ARCHIVO)).toBe(true);
     expect(archivoValido("image/gif", 1000)).toBe(false);

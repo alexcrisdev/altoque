@@ -112,7 +112,7 @@ describe("verificarCapturaYapeAction: permisos y cuenta", () => {
     ["sin archivo", null],
     ["gif", new Blob([PNG], { type: "image/gif" })],
     ["dice png pero no lo es", new Blob([new Uint8Array(80)], { type: "image/png" })],
-    ["más de 2 MB", new Blob([PNG, new Uint8Array(2 * 1024 * 1024)], { type: "image/png" })],
+    ["más de 4 MB", new Blob([PNG, new Uint8Array(4 * 1024 * 1024)], { type: "image/png" })],
   ])("imagen inválida (%s): rechaza sin llamar a Claude", async (_caso, archivo) => {
     expect(await verificarCapturaYapeAction(formulario({ archivo }))).toMatchObject({ ok: false, codigo: "IMAGEN" });
     expect(crear).not.toHaveBeenCalled();
