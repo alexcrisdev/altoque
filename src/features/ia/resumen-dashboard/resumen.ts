@@ -45,6 +45,7 @@ export async function obtenerResumenIA(
         mensajes: [{ rol: "usuario", texto: mensajeResumen(datosParaResumen(periodo, datos)) }],
         maxTokens: MAX_TOKENS_RESUMEN,
         esfuerzo: "low",
+        pensar: false, // solo explica números dados: sin razonamiento interno, todo el tope es para el texto
         uso: { restauranteId, usuarioId, funcion: FUNCION_RESUMEN },
         respuestaSimulada: RESUMEN_SIMULADO,
       });

@@ -298,9 +298,11 @@ elemento resaltado. Lo visto se guarda en `localStorage` con try/catch: si falla
   (`src/features/ia/resumen-dashboard/logica.ts`) los deja en un JSON chico: montos, conteos y nombres de
   platos, sin clientes ni personal. Lo que falta no se manda, así Claude no lo menciona.
 - **Instrucciones fijas** en `instrucciones.ts` (en caché de Anthropic); los números van en el mensaje.
-  Esfuerzo `low`, `maxTokens` 600 (el texto pide máx. 80 palabras; el tope cubre también el razonamiento
-  interno de Haiku: con 300 se cortó una vez en la prueba real), función `resumen-dashboard` (cuenta para el
-  límite de uso).
+  Esfuerzo `low`, **sin razonamiento interno** (`pensar: false` → `thinking: { type: "disabled" }`) y
+  `maxTokens` 400 (el texto pide máx. 80 palabras), función `resumen-dashboard` (cuenta para el límite de uso).
+- **Respuesta cortada:** si Claude llega al tope (`stop_reason: "max_tokens"`), `preguntarAClaude` registra
+  `"cortado"` con los tokens y devuelve «no disponible»: nunca se muestra ni se guarda media frase (vale para
+  todas las HU).
 - **Se guarda en el servidor** con `unstable_cache` (sin migración). La clave es solo restaurante + período
   (los números van en el cierre de la función): en «Hoy» Claude se llama como mucho una vez cada 30 minutos
   aunque la pantalla se refresque cada 20 s; un período cerrado (7 días, 30 días, fechas pasadas) se guarda

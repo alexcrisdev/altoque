@@ -197,6 +197,7 @@ describe("US-155 · resumen de IA", () => {
     expect(codigo).toMatch(/unstable_cache\(/);
     expect(codigo).toMatch(/esfuerzo: "low"/);
     expect(codigo).toMatch(/maxTokens: MAX_TOKENS_RESUMEN/);
+    expect(codigo).toMatch(/pensar: false/); // sin razonamiento interno: el tope es para el texto
     expect(codigo).toMatch(/tags: \[etiqueta\]/);
   });
 });

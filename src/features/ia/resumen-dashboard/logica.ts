@@ -7,9 +7,9 @@ import { indicePico, METODOS_DASHBOARD, porcentajes, variacion, type Valor } fro
 import { fechaLegible, nombreAnterior, type Periodo } from "../../dashboard/periodo-logica";
 
 export const FUNCION_RESUMEN = "resumen-dashboard";
-// El texto pide máximo 80 palabras (~120 tokens). El tope es mayor porque el razonamiento interno de
-// Haiku también cuenta: en la prueba real, con 300 se cortó una vez antes de escribir (sin texto).
-export const MAX_TOKENS_RESUMEN = 600;
+// El texto pide máximo 80 palabras (~120 tokens). Se pide SIN razonamiento interno (pensar: false):
+// en las pruebas reales el razonamiento se comía el tope (con 300 no escribió nada; con 600, a medias).
+export const MAX_TOKENS_RESUMEN = 400;
 export const VIGENCIA_HOY_S = 30 * 60; // Hoy (y fechas que incluyen hoy): 30 minutos
 export const TEXTO_SIN_VENTAS = "Aún no hay ventas confirmadas en este período, así que todavía no hay nada que resumir.";
 export const RESUMEN_SIMULADO = "Resumen simulado (modo prueba: no se llamó a Claude). Tus ventas, tu pico y tus platos aparecen aquí explicados en 3 o 4 frases.";

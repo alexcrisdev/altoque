@@ -47,20 +47,31 @@ se escribió nada. **Sin migraciones.**
 - Sin ventas confirmadas no se llama a Claude. Si Claude falla o está en su límite: «Resumen no disponible por
   ahora» y el resto del Dashboard igual (se espera 1 minuto antes de reintentar).
 
-### Prueba real con Claude (una vez, servidor y Supabase locales con ventas demo)
+### Pruebas reales con Claude (servidor y Supabase locales con ventas demo; cada fila = 1 llamada)
 
-| Período | Resultado | Tokens (entrada / salida) |
-|---|---|---|
-| 7 días | OK | 1177 / 165 |
-| Hoy | Sin texto: se agotó el tope de 300 tokens en el razonamiento interno; la pantalla mostró «Resumen no disponible por ahora» | 1104 / 300 |
+| # | Período | Configuración | Resultado | Tokens (entrada / salida) |
+|---|---|---|---|---|
+| 1 | 7 días | con razonamiento, tope 300 | OK | 1177 / 165 |
+| 2 | Hoy | con razonamiento, tope 300 | Sin texto: el razonamiento interno agotó el tope; la pantalla mostró «Resumen no disponible por ahora» | 1104 / 300 |
+| 3 | Hoy | con razonamiento, tope 600 | Texto cortado a media frase (el razonamiento usó ~450 tokens) | 1102 / 600 |
+| 4 | Hoy | **sin razonamiento (`pensar: false`), tope 400** | **OK, texto completo** | **1098 / 184** |
 
-Texto real de 7 días: «Este período tus ventas subieron 25% frente a los 7 días previos, con S/ 6160.00 vendidos en
-59 pedidos. El día pico fue el mar 24 nov, con S/ 1251.00. Lo que más se vendió fue el Pollo a la brasa, con 39
+Texto real de 7 días (#1): «Este período tus ventas subieron 25% frente a los 7 días previos, con S/ 6160.00 vendidos
+en 59 pedidos. El día pico fue el mar 24 nov, con S/ 1251.00. Lo que más se vendió fue el Pollo a la brasa, con 39
 unidades, y lo que menos, las Papas fritas familiares, con 10. Te sugiero ofrecer las Papas fritas familiares como
 combo con el pollo para impulsar su venta.»
 
-Arreglo: el tope subió a **600 tokens** (el texto sigue limitado a 80 palabras por las instrucciones; solo se cobra
-lo usado). La llamada de Hoy no se repitió con la clave real.
+Texto real de Hoy (#4): «Hoy llevas S/ 1032.00 en ventas con 9 pedidos y un ticket promedio de S/ 114.67, aunque ayer
+no tuviste ventas registradas para comparar. Tu hora pico fue de 1:00 a 2:00 con S/ 667.00. Lo que más se vende es el
+Cuarto de pollo, y lo que menos, la Ensalada fresca. Sugerencia: refuerza la cocina entre 1:00 y 2:00 y ofrece la
+ensalada como plato del día para moverla.»
+
+Arreglos (pedidos por Alexander):
+- `preguntarAClaude` tiene la opción `pensar?: boolean`; con `false` manda `thinking: { type: "disabled" }`. Solo la
+  usa el resumen del Dashboard (con `maxTokens` 400). Toqui y las demás HU no cambian.
+- Si Claude llega al tope (`stop_reason: "max_tokens"`), `preguntarAClaude` registra `"cortado"` con los tokens y
+  devuelve «no disponible»: el texto a medias no se muestra ni se guarda. Pruebas en `tests/unit/ia-base.test.ts`
+  (respuesta simulada con `end_turn` y con `max_tokens`).
 
 ## Rutas que redirigen (servidor, 307)
 
@@ -73,7 +84,7 @@ lo usado). La llamada de Hoy no se repitió con la clave real.
 |---|---|
 | `npx eslint` (archivos cambiados) | sin errores |
 | `npm run typecheck` | sin errores |
-| `npm test` | 122 archivos, 2013 pruebas OK (19 nuevas en `tests/unit/us155-dashboard.test.ts`) |
+| `npm test` | 122 archivos, 2016 pruebas OK (19 nuevas en `tests/unit/us155-dashboard.test.ts` y 3 en `ia-base.test.ts`) |
 | `npm run build` | compila |
 | `npm run test:integracion` (Supabase local) | 27 archivos, 207 pruebas OK |
 | E2E completo (IA_SIMULADA=1, Supabase local) | 46 OK, 1 omitida (boleta: sin Nubefact local) |
