@@ -5,6 +5,8 @@ vi.mock("server-only", () => ({}));
 const { obtenerSesion, obtenerCuadreDia } = vi.hoisted(() => ({ obtenerSesion: vi.fn(), obtenerCuadreDia: vi.fn() }));
 vi.mock("../../src/features/auth/sesion", () => ({ obtenerSesion }));
 vi.mock("../../src/features/cuadre-caja/cuadre", () => ({ obtenerCuadreDia }));
+// Este archivo prueba el cálculo, no la IA: la puerta a Claude se simula (nunca se llama).
+vi.mock("../../src/features/ia/claude", () => ({ preguntarAClaude: vi.fn() }));
 
 import { calcularCuadreAction } from "../../src/features/cuadre-caja/actions";
 import { MENSAJE_CONTADO } from "../../src/features/cuadre-caja/cuadre-logica";
