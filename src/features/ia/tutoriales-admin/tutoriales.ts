@@ -6,6 +6,7 @@ import type { ConfigGuia, PrimerPaso, Tutorial } from "../../../components/toqui
 
 // US-157: 5 pestañas. Stock del día vive en Productos y Para llevar en «Más opciones» del mostrador.
 const R = {
+  dashboard: "/admin",
   mesas: "/admin/mesas",
   productos: "/admin/productos",
   pedidos: "/admin/pedidos",
@@ -158,6 +159,7 @@ export const TUTORIALES_ADMIN: Tutorial[] = [
       { ruta: R.productos, objetivo: "pantalla-productos", texto: "Productos: tu carta, los precios y el stock de hoy en una sola tabla. Con ✨ Autocompletar cargas un plato en segundos.", avanza: siguiente },
       { ruta: R.pedidos, objetivo: "pantalla-pedidos", texto: "Pedidos: filtra por día, estado o mesa y toca uno para ver su detalle y su boleta.", avanza: siguiente },
       { ruta: R.cuentas, objetivo: "pantalla-cuentas", texto: "Cuentas y pagos: lo que falta cobrar y los Yape por verificar.", avanza: siguiente },
+      { ruta: R.dashboard, objetivo: "pantalla-dashboard", texto: "Dashboard: cómo te va hoy, en 7 o 30 días o en las fechas que elijas, con un resumen de IA arriba. Los reportes también están aquí.", avanza: siguiente },
     ],
     final: "¡Eso es AlToque! Si te pierdes, tócame: tengo tutoriales paso a paso y la lupa «¿Qué es esto?»",
   },

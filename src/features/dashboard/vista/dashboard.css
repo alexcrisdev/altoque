@@ -1,0 +1,27 @@
+/* US-155: Dashboard único (diseño del prototipo aprobado, colores Costa Azul). */
+.segmento {
+  display: inline-flex; flex-wrap: wrap; gap: .125rem; max-width: 100%;
+  padding: .2rem; border: 1px solid var(--color-borde); border-radius: .875rem; background: var(--color-superficie);
+}
+.segmento > :is(a, button) {
+  display: inline-flex; align-items: center; justify-content: center; gap: .375rem;
+  min-height: 44px; padding-inline: .875rem; border-radius: .625rem;
+  color: var(--color-marca-hover); font-size: .875rem; font-weight: 600; white-space: nowrap;
+}
+.segmento > :is(a, button):hover { background: var(--color-marca-suave); }
+.segmento > :is(a, button):focus-visible { outline: 2px solid var(--color-marca); outline-offset: 2px; }
+.segmento > [aria-current="page"] { background: var(--color-marca); color: var(--color-superficie); }
+.segmento > [aria-current="page"] .punto-vivo { background: var(--color-superficie); }
+.dashboard-unico .campo-fecha {
+  min-height: 44px; padding: .375rem .625rem; border: 1px solid var(--color-borde); border-radius: .75rem;
+  background: var(--color-superficie); color: var(--color-texto); font-variant-numeric: tabular-nums;
+}
+.grafico-ejes { display: grid; margin-top: .25rem; color: var(--color-texto-suave); font-size: .6875rem; text-align: center; font-variant-numeric: tabular-nums; }
+.grafico-ejes > span { min-width: 0; overflow: visible; white-space: nowrap; }
+@media (max-width: 639px) {
+  .segmento-periodo { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; }
+  .indicadores-dashboard > :last-child { grid-column: span 2; }
+}
+@media (forced-colors: active) {
+  .segmento > [aria-current="page"] { outline: 2px solid CanvasText; }
+}

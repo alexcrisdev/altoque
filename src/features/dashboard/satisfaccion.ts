@@ -3,16 +3,24 @@ import { crearClienteServidor } from "../../lib/supabase/server";
 import { esPedidoDePrueba, obtenerIdsPedidosDePrueba } from "./pedidos-de-prueba";
 import { rangoLimaAUtc } from "./ventas-logica";
 
+type Satisfaccion = { cantidad: number; servicio: number | null; mesero: number | null };
+
 // Contrato para US-099: promedio de calificaciones recibidas en el día de Lima.
 // Usa sesión/RLS: solo OWNER/ADMIN pueden leer. Sin opiniones devuelve null,
 // nunca cero estrellas. No expone comentarios ni datos de pedidos al dashboard.
 export async function obtenerSatisfaccionDia(
   restauranteId: string, fecha: string, idsDePrueba?: ReadonlySet<string>,
   corteUtc?: string,
-): Promise<{
-  cantidad: number; servicio: number | null; mesero: number | null;
-}> {
-  const { desdeUtc, hastaUtcExclusivo } = rangoLimaAUtc(fecha, fecha);
+): Promise<Satisfaccion> {
+  return obtenerSatisfaccion(restauranteId, fecha, fecha, idsDePrueba, corteUtc);
+}
+
+// US-155: lo mismo para varios días (Dashboard: 7 días, 30 días o fechas elegidas).
+export async function obtenerSatisfaccion(
+  restauranteId: string, desde: string, hasta: string, idsDePrueba?: ReadonlySet<string>,
+  corteUtc?: string,
+): Promise<Satisfaccion> {
+  const { desdeUtc, hastaUtcExclusivo } = rangoLimaAUtc(desde, hasta);
   if (corteUtc !== undefined && (!Number.isFinite(Date.parse(corteUtc)) || Date.parse(corteUtc) < Date.parse(desdeUtc))) {
     throw new Error("Corte de satisfacción inválido.");
   }

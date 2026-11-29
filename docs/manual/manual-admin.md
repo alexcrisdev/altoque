@@ -53,10 +53,12 @@ actualiza su sección y vuelve a correr `npm run ia:indexar-manual`.
 
 ## Dashboard y reportes
 
-- «Dashboard» muestra «Hoy en tu restaurante» en vivo: ventas, pedidos, ticket promedio, tiempo de cocina y satisfacción, comparados con ayer a la misma hora.
-- También ves ventas por hora, alertas, los 5 platos más vendidos, el estado de las mesas, los pagos por método y «Platos para preparar mañana».
-- En el Dashboard toca «Ver reportes». Ahí eliges las fechas «Desde» y «Hasta», tocas «Consultar» y ves Ventas, Tendencias, Mapa de calor y Cocina. Puedes bajar los datos con «Descargar CSV».
-- Las fechas siempre están en hora de Lima. Los pedidos de prueba no cuentan en las cifras.
+- «Dashboard» junta el resumen y los reportes en una sola pantalla. Arriba eliges el período: «Hoy» (en vivo, se actualiza solo), «7 días», «30 días» o «Elegir fechas» (hasta 90 días).
+- Arriba está el «Resumen de IA»: AlToque calcula los números y la IA los explica en 3 o 4 frases con una sugerencia. «Pregúntale a Toqui» abre el chat y «Actualizar resumen» lo vuelve a pedir.
+- Ves 5 indicadores (ventas, pedidos, ticket promedio, satisfacción y tiempo de cocina) con ▲▼ frente al período anterior del mismo largo; en tiempo de cocina, bajar es bueno (verde).
+- También ves ventas por hora (Hoy) o por día con el pico resaltado, los 5 más vendidos y los 5 menos vendidos, los pagos por método y, en Hoy, alertas y mesas en vivo.
+- Abajo, plegados: «Mapa de calor», «Tiempos de cocina por etapa», «Actividad y tiempos de hoy» y «¿Cómo se calculan?». El dueño baja los pagos del período con «Descargar CSV».
+- 7 y 30 días son días completos que terminan ayer. Todo en hora de Lima; solo pagos confirmados y sin pedidos de prueba. La sugerencia de cuánto preparar está en Productos.
 
 ## Roles del personal
 

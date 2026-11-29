@@ -31,6 +31,12 @@ export type PreguntaIA = {
   formato?: { esquema: Record<string, unknown> };
   /** OPCIONAL (US-156): texto que devuelve el modo simulado para esta HU (por ejemplo, un JSON de prueba). */
   respuestaSimulada?: string;
+  /**
+   * OPCIONAL (US-155): false = sin razonamiento interno (thinking: { type: "disabled" }, válido en
+   * Haiku 5.5 con esfuerzo low). Sirve para textos cortos que solo explican datos dados: todo el tope
+   * de tokens queda para la respuesta. Sin indicarlo, la llamada queda igual que antes.
+   */
+  pensar?: boolean;
 };
 
 type EventoIA = { evento: "ia"; funcion: string; modelo: string; resultado: string; tokens: TokensIA | null };
@@ -115,6 +121,7 @@ export async function preguntarAClaude(pregunta: PreguntaIA): Promise<RespuestaI
       max_tokens: maxTokens,
       system: [{ type: "text", text: pregunta.instrucciones, cache_control: { type: "ephemeral" } }],
       messages: mensajes,
+      ...(pregunta.pensar === false ? { thinking: { type: "disabled" as const } } : {}),
       output_config: {
         effort: pregunta.esfuerzo ?? ESFUERZO_POR_DEFECTO,
         ...(pregunta.formato ? { format: { type: "json_schema" as const, schema: pregunta.formato.esquema } } : {}),
@@ -127,6 +134,12 @@ export async function preguntarAClaude(pregunta: PreguntaIA): Promise<RespuestaI
       salida: u.output_tokens,
     };
     if (usoId !== null) await anotarTokens(usoId, tokens).catch(() => undefined); // no frena la respuesta
+
+    // US-155: si llegó al tope de tokens, el texto está cortado a media frase: no se muestra ni se guarda.
+    if (respuesta.stop_reason === "max_tokens") {
+      registrar({ funcion, resultado: "cortado", tokens });
+      return { ok: false, motivo: MENSAJE_NO_DISPONIBLE };
+    }
 
     const texto = respuesta.content
       .flatMap((bloque) => (bloque.type === "text" ? [bloque.text] : []))

@@ -47,6 +47,16 @@
 }
 .toqui-chip:hover:not(:disabled) { border-color: var(--color-marca); background: var(--color-superficie-suave); }
 .toqui-chip:disabled { opacity: .5; }
+/* US-152: filas plegables (guías y preguntas sugeridas). */
+.toqui-plegar {
+  display: inline-flex; align-items: center; gap: .375rem; min-height: 44px; margin-block: -.375rem; padding-inline: .25rem;
+  border-radius: .5rem; color: var(--color-texto); font-size: .8125rem; font-weight: 700;
+}
+.toqui-plegar:hover { color: var(--color-marca-hover); }
+.toqui-plegar:focus-visible { outline: 2px solid var(--color-marca); outline-offset: 2px; }
+.toqui-flecha { display: inline-block; color: var(--color-texto-suave); }
+.toqui-plegar[aria-expanded="true"] .toqui-flecha { transform: rotate(180deg); }
+.toqui-chat [hidden] { display: none !important; }
 .toqui-puntos { display: inline-flex; gap: .25rem; align-items: center; height: 1.25rem; }
 .toqui-puntos span { width: .45rem; height: .45rem; border-radius: 999px; background: var(--color-texto-suave); }
 

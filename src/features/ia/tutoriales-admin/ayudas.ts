@@ -3,13 +3,30 @@
 import type { Ayudas } from "../../../components/toqui/tutorial/tipos";
 
 export const AYUDAS_ADMIN: Ayudas = {
+  // Dashboard (US-155)
+  "periodo": { titulo: "Período", texto: "Hoy se actualiza solo. 7 y 30 días son días completos (terminan ayer). Con «Elegir fechas» ves hasta 90 días." },
+  "resumen-ia": { titulo: "Resumen de IA", texto: "AlToque calcula los números y la IA solo los explica en pocas frases. En Hoy se renueva cada 30 minutos." },
+  "preguntar-toqui": { titulo: "Pregúntale a Toqui", texto: "Abre el chat para preguntar más sobre tus ventas, tus platos o tus clientes." },
+  "ventas": { titulo: "Ventas", texto: "Lo cobrado y confirmado en el período. No cuenta pagos pendientes ni pedidos de prueba." },
+  "variacion": { titulo: "▲▼ frente al período anterior", texto: "Cuánto subió o bajó frente al período anterior del mismo largo (Hoy: ayer a la misma hora). Verde es bueno." },
+  "pedidos-indicador": { titulo: "Pedidos", texto: "Pedidos recibidos en el período, sin los cancelados." },
+  "ticket": { titulo: "Ticket promedio", texto: "Lo que se pagó en promedio por cuenta (mesa o pedido para llevar)." },
+  "satisfaccion": { titulo: "Satisfacción", texto: "Promedio de estrellas que dejaron tus clientes por el servicio." },
+  "tiempo-cocina": { titulo: "Tiempo de cocina", texto: "Cuánto tarda en promedio la cocina en preparar un pedido. Aquí bajar es bueno (verde)." },
+  "grafico": { titulo: "Ventas por hora o por día", texto: "En Hoy, por hora; en los demás períodos, por día. La barra oscura es el pico." },
+  "top5": { titulo: "Más vendidos", texto: "Los 5 platos con más unidades vendidas en el período." },
+  "menos-vendidos": { titulo: "Menos vendidos", texto: "Los 5 platos activos que menos salen (incluye los que no se vendieron). Pruébalos en combo o como plato del día." },
+  "metodos-pago": { titulo: "Métodos de pago", texto: "Cuánto se cobró en efectivo, Yape y tarjeta. Solo lo ya confirmado." },
+  "alertas": { titulo: "Alertas", texto: "Lo que necesita atención hoy: Yape por verificar, pedidos demorados, platos agotados o con poco stock." },
+  "mapa-calor": { titulo: "Mapa de calor", texto: "Qué días y horas tienes más pedidos. Sirve para organizar turnos." },
+  "descargar-csv": { titulo: "Descargar CSV", texto: "Baja los pagos confirmados del período para abrirlos en Excel. Solo el dueño." },
   // Mesas y QR
   "zonas": { titulo: "Salón y Mostrador", texto: "Salón muestra tus mesas; Mostrador, el QR para pedidos para llevar." },
   "agregar-mesa": { titulo: "Agregar mesa", texto: "Crea una mesa con su número, forma y sillas. Después le generas su QR." },
   "plano-mesas": { titulo: "Plano del salón", texto: "Tu salón visto en 3D. Toca una mesa para ver su ficha, su QR y su cuenta." },
   "leyenda-mesas": { titulo: "Estados de las mesas", texto: "Libre, ocupada, espera pago o inactiva. Cambian solos con los pedidos y los pagos." },
   "editar-plano": { titulo: "Editar plano", texto: "Mueve las mesas para que el plano se parezca a tu salón. Se guarda para todo el restaurante." },
-  "mesas-en-vivo": { titulo: "Mesas en vivo", texto: "Cuántas mesas están libres, ocupadas o esperando pago. Se actualiza sola cada 30 segundos." },
+  "mesas-en-vivo": { titulo: "Mesas en vivo", texto: "Cuántas mesas están libres, ocupadas o esperando pago. Se actualiza sola." },
   // Productos (incluye el stock del día)
   "filtros-producto": { titulo: "Categoría", texto: "Muestra solo los productos de una categoría. El stock de los demás no se pierde al guardar." },
   "autocompletar": { titulo: "✨ Autocompletar", texto: "La IA llena la descripción y los ingredientes y sugiere alérgenos. Tú revisas y pones el precio." },
