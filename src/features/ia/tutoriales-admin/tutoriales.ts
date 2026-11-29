@@ -4,11 +4,11 @@
 // Para agregar uno: docs/ia/README.md → «Cómo agregar un tutorial».
 import type { ConfigGuia, PrimerPaso, Tutorial } from "../../../components/toqui/tutorial/tipos";
 
+// US-157: 5 pestañas. Stock del día vive en Productos y Para llevar en «Más opciones» del mostrador.
 const R = {
   mesas: "/admin/mesas",
   productos: "/admin/productos",
-  stock: "/admin/stock",
-  paraLlevar: "/admin/para-llevar",
+  pedidos: "/admin/pedidos",
   cuentas: "/admin/cuentas",
 } as const;
 
@@ -62,9 +62,10 @@ export const TUTORIALES_ADMIN: Tutorial[] = [
     descripcion: "Agrega un plato o bebida a la carta; la IA llena la descripción y los ingredientes. "
       + "Ej.: «subir mi carta», «poner un plato nuevo en el menú», «vendo una bebida que no aparece», «llenar la descripción sola».",
     pasos: [
-      { objetivo: "categorias-producto", texto: "Toca la categoría del producto (por ejemplo, Platos de fondo).", avanza: tocar },
+      { objetivo: "nuevo-producto", texto: "Toca «+ Nuevo producto» para abrir el formulario.", avanza: tocar },
       { objetivo: "nombre-producto", texto: "Escribe el nombre del producto, por ejemplo «Lomo saltado».", avanza: completar },
-      { objetivo: "autocompletar", texto: "Toca «✨ Autocompletar»: la IA llena la descripción, los ingredientes y sugiere alérgenos (solo en campos vacíos).", avanza: tocar },
+      { objetivo: "autocompletar", texto: "Toca «✨ Autocompletar»: la IA llena la categoría, la descripción, los ingredientes y sugiere alérgenos (solo en campos vacíos).", avanza: tocar },
+      { objetivo: "categoria-producto", texto: "Revisa la categoría. Si está vacía, elígela tú.", avanza: siguiente },
       {
         objetivo: "campos-sugeridos",
         texto: "Revisa lo marcado con ✨ Sugerido y cámbialo si hace falta. Confirma un alérgeno solo si estás seguro: el cliente lo verá.",
@@ -77,7 +78,7 @@ export const TUTORIALES_ADMIN: Tutorial[] = [
   },
   // ---------- Stock del día ----------
   {
-    id: "stock-del-dia", grupo: "Stock del día", nombre: "Registrar el stock del día", ruta: R.stock,
+    id: "stock-del-dia", grupo: "Productos", nombre: "Registrar el stock del día", ruta: R.productos,
     // Con verbo: «¿cuánto stock me queda?» es una métrica, no un tutorial.
     claves: [["registrar", "stock"], ["registro", "stock"], ["poner", "stock"], ["pongo", "stock"], ["cargar", "stock"], ["cargo", "stock"],
       ["actualizar", "stock"], ["actualizo", "stock"], ["rellenar", "stock"]],
@@ -95,7 +96,7 @@ export const TUTORIALES_ADMIN: Tutorial[] = [
         avanza: siguiente,
         siFalta: "No hay productos activos para registrar stock. Primero pídeme «Crear un producto».",
       },
-      { objetivo: "guardar-stock", texto: "Toca «Guardar» para registrar el stock de hoy.", avanza: tocar },
+      { objetivo: "guardar-stock", texto: "Toca «Guardar stock» para registrar el stock de hoy.", avanza: tocar },
     ],
     final: "¡Listo! Cuando un plato llegue a 0, el cliente lo verá agotado",
   },
@@ -127,9 +128,9 @@ export const TUTORIALES_ADMIN: Tutorial[] = [
     ],
     final: "¡Listo! Si lo confirmaste, el pago ya descuenta del saldo",
   },
-  // ---------- Para llevar ----------
+  // ---------- Para llevar (en Mesas y QR, «Más opciones» del mostrador) ----------
   {
-    id: "configurar-mostrador", grupo: "Para llevar", nombre: "Configurar el mostrador para llevar", ruta: R.mesas,
+    id: "configurar-mostrador", grupo: "Mesas y QR", nombre: "Configurar el mostrador para llevar", ruta: R.mesas,
     claves: [["configurar", "mostrador"], ["configuro", "mostrador"], ["configurar", "para", "llevar"], ["configuro", "para", "llevar"],
       ["qr", "del", "mostrador"], ["datos", "para", "llevar"], ["telefono", "obligatorio"], ["nombre", "obligatorio"]],
     descripcion: "Prepara el QR del mostrador y elige qué datos da el cliente que pide para llevar. "
@@ -138,11 +139,13 @@ export const TUTORIALES_ADMIN: Tutorial[] = [
       { objetivo: "zona-mostrador", texto: "Toca «Mostrador».", avanza: tocar },
       { objetivo: "estacion-mostrador", texto: "Toca el mostrador para abrir su ficha.", avanza: { tipo: "aparece", selector: FICHA } },
       {
-        objetivo: "qr-mostrador", texto: "En «Gestionar QR» genera el QR del mostrador y ponlo en la caja: el cliente lo escanea y pide para llevar.",
-        avanza: siguiente,
+        // Si «Más opciones» ya está abierto (mostrador sin QR), avanza solo.
+        objetivo: "mas-opciones-mostrador",
+        texto: "Abre «Más opciones»: ahí generas el QR del mostrador (lo pones en la caja) y eliges qué datos se piden.",
+        avanza: { tipo: "aparece", selector: '[data-tour="datos-para-llevar"]' },
       },
-      { ruta: R.paraLlevar, objetivo: "datos-para-llevar", texto: "Marca qué datos debe dar el cliente: nombre, teléfono o ambos.", avanza: siguiente },
-      { ruta: R.paraLlevar, objetivo: "guardar-para-llevar", texto: "Toca «Guardar».", avanza: tocar },
+      { objetivo: "datos-para-llevar", texto: "Marca qué datos debe dar el cliente: nombre, teléfono o ambos.", avanza: siguiente },
+      { objetivo: "guardar-para-llevar", texto: "Toca «Guardar».", avanza: tocar },
     ],
     final: "¡Listo! Tu mostrador ya pide los datos que elegiste",
   },
@@ -151,10 +154,9 @@ export const TUTORIALES_ADMIN: Tutorial[] = [
     id: "bienvenida", grupo: "General", nombre: "AlToque en 1 minuto", ruta: R.mesas, oculto: true,
     claves: [],
     pasos: [
-      { ruta: R.mesas, objetivo: "pantalla-mesas", texto: "Mesas y QR: el plano de tu salón, el estado de cada mesa y sus códigos QR.", avanza: siguiente },
-      { ruta: R.productos, objetivo: "pantalla-productos", texto: "Productos: tu carta por categorías. Con ✨ Autocompletar cargas un plato en segundos.", avanza: siguiente },
-      { ruta: R.stock, objetivo: "pantalla-stock", texto: "Stock del día: cuántas unidades puedes vender hoy, con una predicción de ayuda.", avanza: siguiente },
-      { ruta: R.paraLlevar, objetivo: "pantalla-para-llevar", texto: "Para llevar: qué datos le pides al cliente que pide en el mostrador.", avanza: siguiente },
+      { ruta: R.mesas, objetivo: "pantalla-mesas", texto: "Mesas y QR: el plano de tu salón, las mesas en vivo, sus QR y el mostrador para llevar.", avanza: siguiente },
+      { ruta: R.productos, objetivo: "pantalla-productos", texto: "Productos: tu carta, los precios y el stock de hoy en una sola tabla. Con ✨ Autocompletar cargas un plato en segundos.", avanza: siguiente },
+      { ruta: R.pedidos, objetivo: "pantalla-pedidos", texto: "Pedidos: filtra por día, estado o mesa y toca uno para ver su detalle y su boleta.", avanza: siguiente },
       { ruta: R.cuentas, objetivo: "pantalla-cuentas", texto: "Cuentas y pagos: lo que falta cobrar y los Yape por verificar.", avanza: siguiente },
     ],
     final: "¡Eso es AlToque! Si te pierdes, tócame: tengo tutoriales paso a paso y la lupa «¿Qué es esto?»",
