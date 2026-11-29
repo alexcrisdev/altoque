@@ -23,6 +23,8 @@ export {
   type MensajeEstadoProps,
 } from "./mensaje-estado";
 
+export { PanelLateral, type PanelLateralProps } from "./panel-lateral";
+
 export {
   clasesBoton,
   clasesInsignia,
