@@ -18,7 +18,7 @@ type FilaPedido = FilaAlergia & {
   source: "QR" | "WAITER";
   customer_name: string | null;
   dining_tables: { number: number } | null;
-  order_items: { product_name: string; quantity: number; observation: string | null; products?: { allergens: string[] } | null }[];
+  order_items: { product_id?: string; product_name: string; quantity: number; observation: string | null; products?: { allergens: string[] } | null }[];
   order_incidents: { id: string; type: TipoIncidencia; description: string; status: "OPEN" | "RESOLVED"; created_at: string }[];
 };
 
@@ -28,7 +28,7 @@ export async function listarPedidosCocina(restauranteId: string, diaKds?: number
     .from("orders")
     .select(diaKds === undefined
       ? "id, order_number, daily_number, created_at, status, ready_at, modality, source, customer_name, allergy_answer, allergens, allergy_note, dining_tables(number), order_items(product_name, quantity, observation), order_incidents(id, type, description, status, created_at)"
-      : "id, order_number, daily_number, created_at, status, ready_at, modality, source, customer_name, allergy_answer, allergens, allergy_note, dining_tables(number), order_items(product_name, quantity, observation, products(allergens)), order_incidents(id, type, description, status, created_at)")
+      : "id, order_number, daily_number, created_at, status, ready_at, modality, source, customer_name, allergy_answer, allergens, allergy_note, dining_tables(number), order_items(product_id, product_name, quantity, observation, products(allergens)), order_incidents(id, type, description, status, created_at)")
     .eq("restaurant_id", restauranteId)
     // US-085: un pedido que espera pago no entra en ninguna vista de cocina.
     .in("status", diaKds === undefined ? ["IN_PROGRESS", "READY"] : ["IN_PROGRESS", "READY", "CANCELLED"]);
@@ -61,7 +61,10 @@ export async function listarPedidosCocina(restauranteId: string, diaKds?: number
       nombre: item.product_name,
       cantidad: item.quantity,
       observacion: item.observation,
-      ...(diaKds === undefined ? {} : { alergenos: item.products?.allergens ?? [] }),
+      ...(diaKds === undefined ? {} : {
+        alergenos: item.products?.allergens ?? [],
+        ...(item.product_id ? { productoId: item.product_id } : {}),
+      }),
     })),
     incidenciasAbiertas: fila.order_incidents.filter((incidencia) => incidencia.status === "OPEN").map((incidencia) => ({
       id: incidencia.id,
