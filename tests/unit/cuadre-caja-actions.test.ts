@@ -1,0 +1,57 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+// US-167: acción del cuadre. Sin base: todo simulado.
+vi.mock("server-only", () => ({}));
+const { obtenerSesion, obtenerCuadreDia } = vi.hoisted(() => ({ obtenerSesion: vi.fn(), obtenerCuadreDia: vi.fn() }));
+vi.mock("../../src/features/auth/sesion", () => ({ obtenerSesion }));
+vi.mock("../../src/features/cuadre-caja/cuadre", () => ({ obtenerCuadreDia }));
+
+import { calcularCuadreAction } from "../../src/features/cuadre-caja/actions";
+import { MENSAJE_CONTADO } from "../../src/features/cuadre-caja/cuadre-logica";
+
+const RESTAURANTE = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
+const sesionCon = (rol: string) => ({ usuario: { id: "u1" }, membresias: [{ restaurantId: RESTAURANTE, branchId: null, rol }] });
+const CUADRE = { dia: "2026-11-29", efectivoCentimos: 5000, yapeCentimos: 3000, tarjetaCentimos: 0, referencias: [] };
+
+beforeEach(() => {
+  obtenerSesion.mockResolvedValue(sesionCon("CASHIER"));
+  obtenerCuadreDia.mockResolvedValue(CUADRE);
+});
+afterEach(() => { obtenerSesion.mockReset(); obtenerCuadreDia.mockReset(); });
+
+describe("calcularCuadreAction: roles", () => {
+  it.each([["CASHIER"], ["ADMIN"], ["OWNER"]])("%s ve el cuadre de SU restaurante", async (rol) => {
+    obtenerSesion.mockResolvedValue(sesionCon(rol));
+    expect(await calcularCuadreAction("")).toEqual({ ok: true, cuadre: CUADRE, diferencia: null });
+    expect(obtenerCuadreDia).toHaveBeenCalledWith(RESTAURANTE);
+  });
+
+  it.each([["WAITER"], ["KITCHEN"]])("%s no puede", async (rol) => {
+    obtenerSesion.mockResolvedValue(sesionCon(rol));
+    expect(await calcularCuadreAction("10")).toEqual({ ok: false, mensaje: "No tienes permiso para ver el cuadre de caja." });
+    expect(obtenerCuadreDia).not.toHaveBeenCalled();
+  });
+
+  it("sin sesión no puede", async () => {
+    obtenerSesion.mockResolvedValue(null);
+    expect(await calcularCuadreAction("10")).toMatchObject({ ok: false });
+  });
+});
+
+describe("calcularCuadreAction: efectivo contado validado en el servidor", () => {
+  it.each([
+    ["50", "CUADRA", 0], ["42.50", "FALTA", 750], ["51,00", "SOBRA", 100],
+  ])("«%s» → %s %i", async (contado, estado, montoCentimos) => {
+    expect(await calcularCuadreAction(contado)).toMatchObject({ ok: true, diferencia: { estado, montoCentimos } });
+  });
+
+  it.each([["-1"], ["10.555"], ["diez"], [{ monto: 10 }]])("%j → error sin consultar la base", async (contado) => {
+    expect(await calcularCuadreAction(contado)).toEqual({ ok: false, mensaje: MENSAJE_CONTADO });
+    expect(obtenerCuadreDia).not.toHaveBeenCalled();
+  });
+
+  it("si la base falla, un mensaje claro (sin detalles internos)", async () => {
+    obtenerCuadreDia.mockRejectedValue(new Error("detalle interno"));
+    expect(await calcularCuadreAction("10")).toEqual({ ok: false, mensaje: "No se pudo calcular el cuadre del día. Intenta de nuevo." });
+  });
+});
