@@ -62,6 +62,60 @@ test("US-154: el dueño pregunta cómo crear una mesa, Toqui lo guía y Primeros
   await expect(chat.getByRole("listitem").filter({ hasText: "Generar QR" })).toContainText("(pendiente)");
 });
 
+// US-157: los tutoriales que se movieron (stock → Productos, para llevar → Mesas y QR) funcionan
+// en las pantallas nuevas. Guardan los mismos valores que ya había: no cambian datos.
+test("US-157: tutoriales de stock del día y del mostrador en las pantallas nuevas", async ({ page }) => {
+  await entrarComoDueno(page);
+  await page.getByRole("button", { name: "Ahora no" }).click();
+  const chat = page.getByRole("dialog", { name: "Toqui" });
+  const cantidades = page.locator('[data-tour="stock-producto"] input[type="number"]');
+
+  // Stock antes del tutorial (se restaura al final).
+  await page.goto("/admin/productos");
+  await expect(cantidades.first()).toBeVisible();
+  const originales = await cantidades.evaluateAll((campos) => campos.map((c) => (c as HTMLInputElement).value));
+
+  await page.getByRole("button", { name: TOQUI }).click();
+  await chat.getByRole("textbox", { name: /Escribe tu pregunta/ }).fill("¿Cómo registro el stock de hoy?");
+  await chat.getByRole("button", { name: "Enviar" }).click();
+  await chat.getByRole("button", { name: "Guíame" }).last().click();
+  await expect(page).toHaveURL(/\/admin\/productos$/);
+  // El paso «Rellenar» es opcional: sin predicción se salta solo.
+  await expect(globo(page)).toContainText(/Paso [12] de 3/);
+  if (await page.locator('[data-tour="rellenar-stock"]').isVisible()) await page.locator('[data-tour="rellenar-stock"]').click();
+  await expect(globo(page)).toContainText("Ajusta las unidades", { timeout: 15_000 });
+  await globo(page).getByRole("button", { name: "Siguiente" }).click();
+  await expect(globo(page)).toContainText("Paso 3 de 3");
+  await page.getByRole("button", { name: "Guardar stock" }).click();
+  await expect(globo(page)).toContainText("¡Listo! Cuando un plato llegue a 0");
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("status").filter({ hasText: "Stock del día guardado." })).toBeVisible();
+
+  // Restaura el stock que había.
+  for (const [i, valor] of originales.entries()) await cantidades.nth(i).fill(valor);
+  const respuesta = page.waitForResponse((r) => r.request().method() === "POST" && r.url().includes("/admin/productos"));
+  await page.getByRole("button", { name: "Guardar stock" }).click();
+  await respuesta; // que termine de guardar antes de seguir (si no, la restauración se pierde)
+  await page.reload();
+  await expect(cantidades.first()).toHaveValue(originales[0]);
+
+  await page.getByRole("button", { name: TOQUI }).click();
+  await chat.getByRole("textbox", { name: /Escribe tu pregunta/ }).fill("¿Cómo configuro el mostrador?");
+  await chat.getByRole("button", { name: "Enviar" }).click();
+  await chat.getByRole("button", { name: "Guíame" }).last().click();
+  await expect(page).toHaveURL(/\/admin\/mesas$/);
+  await page.locator('[data-tour="zona-mostrador"]').click();
+  await expect(globo(page)).toContainText("Paso 2 de 5");
+  await page.locator('[data-tour="estacion-mostrador"]').click();
+  // «Más opciones» puede estar abierto (mostrador sin QR): entonces el paso 3 avanza solo.
+  const datos = page.locator('[data-tour="datos-para-llevar"]');
+  if (!(await datos.isVisible())) await page.locator('[data-tour="mas-opciones-mostrador"]').click();
+  await expect(globo(page)).toContainText("Paso 4 de 5");
+  await globo(page).getByRole("button", { name: "Siguiente" }).click();
+  await page.locator('[data-tour="guardar-para-llevar"]').click();
+  await expect(globo(page)).toContainText("¡Listo! Tu mostrador ya pide los datos que elegiste");
+});
+
 test("US-154: lista de tutoriales, salir con Escape y lupa «¿Qué es esto?» en celular", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 740 });
   await entrarComoDueno(page);
