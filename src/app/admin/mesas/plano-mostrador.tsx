@@ -7,11 +7,12 @@ import { camara } from "@/features/plano-mesas/maqueta";
 
 type Estacion = { id: string; local: string; activo: boolean; controles: ReactNode };
 
-export function PlanoMostrador({ estaciones }: { estaciones: Estacion[] }) {
+// US-157: `abrirAlInicio` abre la ficha al cargar (viene de /admin/para-llevar → «Más opciones»).
+export function PlanoMostrador({ estaciones, abrirAlInicio = false }: { estaciones: Estacion[]; abrirAlInicio?: boolean }) {
   const [seleccion, seleccionar] = useState("");
   const [grados, girar] = useState(24);
   const [previa, mostrarPrevia] = useState(false);
-  const [abierta, abrir] = useState(false);
+  const [abierta, abrir] = useState(abrirAlInicio);
   const boton = useRef<HTMLButtonElement>(null);
   const id = useId();
   const estacion = estaciones.find(e => e.id === seleccion) ?? estaciones[0];
