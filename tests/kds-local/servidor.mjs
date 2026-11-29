@@ -6,6 +6,7 @@ import { readFileSync, readdirSync } from "node:fs";
 const root = process.cwd();
 const servidor = await createServer({
   configFile: false, root, server: { host: "127.0.0.1", port: 4175, strictPort: true },
+  define: { "process.env.__NEXT_ROUTER_BASEPATH": '""' },
   resolve: { alias: { "@": resolve(root, "src") } },
   plugins: [{
     name: "kds-sin-base-de-datos",

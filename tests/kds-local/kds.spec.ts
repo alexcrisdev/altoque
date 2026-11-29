@@ -157,3 +157,35 @@ test("excluye ayer, aplica los tres colores y funciona sin audio", async ({ page
   await expect(page.getByRole("button", { name: "Marcar listo el pedido N.º 3", exact: true })).toHaveClass(/bg-aviso-fondo/);
   await expect(page.getByRole("button", { name: "Marcar listo el pedido N.º 4", exact: true })).toHaveClass(/bg-exito-fondo/);
 });
+
+test("US-165 anuncia el pedido una vez, agrupa y conserva el silencio", async ({ page }) => {
+  await page.addInitScript(() => {
+    const leidos: { texto: string; idioma: string }[] = [];
+    Object.defineProperty(window, "speechSynthesis", { value: {
+      getVoices: () => [], cancel() {},
+      speak(anuncio: SpeechSynthesisUtterance) { leidos.push({ texto: anuncio.text, idioma: anuncio.lang }); },
+    } });
+    Object.defineProperty(window, "pedidosLeidos", { value: leidos });
+  });
+  await page.goto("/tests/kds-local/index.html");
+  await page.getByRole("button", { name: "Activar lectura de pedidos" }).click();
+  await page.evaluate(() => {
+    const original = window.kds.pedidos[0];
+    original.items[0].observacion = null;
+    window.kds.pedidos.push({
+      ...original, id: "pedido-nuevo", numero: 11, creadoEn: new Date().toISOString(),
+      alergia: { respuesta: "YES", alergenos: ["MARISCOS"], detalle: null },
+    });
+    window.dispatchEvent(new Event("online"));
+  });
+  const leidos = () => page.evaluate(() => (window as unknown as { pedidosLeidos: unknown[] }).pedidosLeidos);
+  await expect.poll(leidos, { timeout: 10_000 }).toEqual([{ idioma: "es-PE", texto: "Nuevo: Mesa 3, 2 porciones de Ceviche clásico. Atención, alergia a Mariscos." }]);
+  await expect(page.getByRole("region", { name: "Resumen pendiente" })).toContainText("Hay 2 porciones pendientes de Ceviche clásico");
+  const consultas = await page.evaluate(() => window.kds.consultas);
+  await page.evaluate(() => window.dispatchEvent(new Event("online")));
+  await expect.poll(() => page.evaluate(() => window.kds.consultas)).toBeGreaterThan(consultas);
+  expect(await leidos()).toHaveLength(1);
+  await page.getByRole("button", { name: "Silenciar lectura de pedidos" }).click();
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Activar lectura de pedidos" })).toBeVisible();
+});
