@@ -29,6 +29,33 @@ llama a Claude. **Sin migración**: todo sale de consultas fijas de solo lectura
 > **El E2E se valida en el CI del PR** (`.github/workflows/e2e.yml`, Supabase local desechable).
 > No se corrió en la máquina de Verónica (no hay Docker) y nunca contra la base compartida.
 
-## Prueba real con Claude
+## Prueba real con Claude (29/11/2026)
 
-Pendiente: una sola vez al final con la clave local de Verónica, solo lectura (más `ai_usage`).
+Entorno: `npm run dev` local con la clave de Verónica (Claude Haiku 5.5), base compartida,
+restaurante demo, sesión de **caja demo**. **Solo lectura**: no se creó ni se cambió nada en la base
+(la única escritura es la consulta anotada en `ai_usage`). El efectivo contado (S/ 7.00) se escribió
+en la pantalla para tener una diferencia que explicar; no se guarda en ningún lado.
+
+| Dato (calculado por la base) | Valor |
+|---|---|
+| Efectivo esperado | S/ 12.00 |
+| Yape confirmado hoy | S/ 71.00 |
+| Tarjeta confirmada hoy | S/ 60.00 |
+| Qué revisar | nada pendiente |
+| Efectivo contado (escrito) | S/ 7.00 → ✕ **Falta dinero: S/ 5.00** (rojo) |
+
+Respuesta de Toqui (**1 sola llamada**, **528 tokens de entrada y 172 de salida**, 2.9 s,
+**pasó el chequeo de cifras**):
+
+> Para el cuadre del 29/11/2026 falta dinero en efectivo: se esperaban S/ 12.00 y se contaron
+> S/ 7.00, así que faltan S/ 5.00. Revisa primero el conteo del efectivo y los cobros en efectivo del
+> día, por si hubo un error de cambio o un pago sin registrar. Los pagos por Yape (S/ 71.00) y
+> tarjeta (S/ 60.00) están confirmados. No hay cuentas pendientes por revisar.
+
+¿Tiene sentido? Sí. Usó solo cifras de los datos (12.00, 7.00, 5.00, 71.00, 60.00 y la fecha), no
+calculó cifras nuevas y sugirió qué revisar. No había cuentas por revisar, así que no nombró ninguna;
+ese caso («Revisa la cuenta de la Mesa 3») está cubierto en las pruebas unitarias y el E2E.
+
+Capturas: `us167-real-360.png` y `us167-real-escritorio.png` (la misma pantalla, sin otra llamada a
+Claude). En la de 360 px se ven dos superposiciones del modo desarrollo («Saltar al contenido» y el
+botón «N» de Next), que no aparecen en producción.
