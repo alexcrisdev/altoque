@@ -54,7 +54,7 @@ test("US-164 dicta, elige y confirma, con texto de respaldo para Toqui simulado"
   await voz.getByRole("button", { name: /Elegir pedido N.º 2 de Mesa 3/ }).click();
   await voz.getByRole("button", { name: "Cancelar" }).click();
   expect(await page.evaluate(() => window.kds.llamadas)).toHaveLength(0);
-  await voz.getByLabel("Comando de cocina").fill("El pedido número 2 ya está listo");
+  await voz.getByLabel("Comando de cocina").fill("Terminé de preparar el pedido número 2");
   await voz.getByRole("button", { name: "Buscar pedido" }).click();
   const confirmar = voz.getByRole("button", { name: "¿Marcar listo el pedido N.º 2 de Mesa 3?" });
   await expect(confirmar).toBeVisible();

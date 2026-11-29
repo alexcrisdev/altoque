@@ -33,7 +33,7 @@ export function interpretarComando(frase: string, pedidos: readonly Referencia[]
   if (/\b(no|nunca|ni|cancel\w*|deshacer|anul\w*)\b/.test(texto)) {
     return { ids: [], mensaje: AYUDA_COMANDO_COCINA };
   }
-  const directo = /^(mesa|pedido) (?:numero )?(\w+) (?:list[oa]|ya list[oa])$/.exec(texto);
+  const directo = /^(?:(?:el|la) )?(mesa|pedido) (?:numero )?(\w+) (?:ya )?(?:esta )?list[oa]$/.exec(texto);
   if (!directo) return "ambiguo";
   const numero = numeroDicho(directo[2]);
   if (numero < 1) return "ambiguo";

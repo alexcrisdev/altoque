@@ -7,6 +7,7 @@ const datos = vi.hoisted(() => ({
   listar: vi.fn(),
   cambiar: vi.fn(),
   reservar: vi.fn(),
+  consultaIA: vi.fn(),
 }));
 vi.mock("server-only", () => ({}));
 vi.mock("../../src/features/auth/sesion", () => ({ requerirPanel: datos.sesion }));
@@ -14,6 +15,10 @@ vi.mock("../../src/features/cocina/pedidos-cocina", () => ({ listarPedidosCocina
 vi.mock("../../src/features/pedidos/estado-actions", () => ({ cambiarEstadoPedido: datos.cambiar }));
 vi.mock("../../src/features/pedidos/vencimiento-datos", () => ({}));
 vi.mock("../../src/features/ia/uso", () => ({ reservarConsulta: datos.reservar, anotarTokens: vi.fn() }));
+vi.mock("../../src/features/ia/claude", async (importar) => {
+  const real = await importar<typeof import("../../src/features/ia/claude")>();
+  return { ...real, preguntarAClaude: datos.consultaIA.mockImplementation(real.preguntarAClaude) };
+});
 
 import { sugerirPedidoPorVoz } from "../../src/features/cocina/voz-kds-actions";
 
@@ -33,6 +38,11 @@ describe("comandos de cocina", () => {
   it("descarta negaciones y pedidos que ya están listos", () => {
     expect(interpretarComando("Mesa 4 no está lista", [pedido])).toMatchObject({ ids: [] });
     expect(interpretarComando("Mesa 4 listo", [{ ...pedido, estado: "READY" }])).toMatchObject({ ids: [] });
+  });
+
+  it("entiende la frase completa de pedido listo y pide elegir si la mesa tiene dos", () => {
+    expect(interpretarComando("El pedido número 12 ya está listo", [pedido, segundo])).toMatchObject({ ids: ["a"] });
+    expect(interpretarComando("La mesa cuatro ya está lista", [pedido, segundo])).toMatchObject({ ids: ["a", "b"] });
   });
 
   it("reconstruye el texto sin nombres, teléfonos, correos u observaciones", () => {
@@ -59,11 +69,19 @@ describe("acción de Toqui en cocina", () => {
   afterEach(() => vi.unstubAllEnvs());
 
   it("consulta el restaurante de la sesión y sugiere sin cambiar nada", async () => {
-    await expect(sugerirPedidoPorVoz("El pedido número 12 ya está listo")).resolves.toEqual({ ids: ["a"] });
+    await expect(sugerirPedidoPorVoz("Terminé de preparar el pedido número 12")).resolves.toEqual({ ids: ["a"] });
     expect(datos.sesion).toHaveBeenCalledWith("cocina");
     expect(datos.listar).toHaveBeenCalledWith("restaurante-cocina", expect.any(Number));
+    expect(datos.consultaIA).toHaveBeenCalledOnce();
     expect(datos.cambiar).not.toHaveBeenCalled();
     expect(datos.reservar).not.toHaveBeenCalled();
+  });
+
+  it("resuelve la frase que falló en el navegador sin consultar a Claude", async () => {
+    datos.listar.mockResolvedValue([{ ...pedido, numero: 2 }]);
+    await expect(sugerirPedidoPorVoz("El pedido número 2 ya está listo")).resolves.toMatchObject({ ids: ["a"] });
+    expect(datos.consultaIA).not.toHaveBeenCalled();
+    expect(datos.cambiar).not.toHaveBeenCalled();
   });
 
   it("sale antes de consultar pedidos cuando falla la validación del rol", async () => {
