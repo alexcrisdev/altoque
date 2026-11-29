@@ -12,16 +12,16 @@ async function entrar(page: Page, rol: "admin" | "dueno" = "admin") {
   await expect(page).toHaveURL(/\/admin$/);
 }
 
-test("US-157: el menú del admin muestra solo las 5 pestañas y el Dashboard enlaza Reportes", async ({ page }) => {
+test("US-157: el menú del admin muestra solo las 5 pestañas", async ({ page }) => {
   await entrar(page);
   const menu = page.getByRole("navigation", { name: "Navegación de admin" });
   await expect(menu.getByRole("link")).toHaveText(["Dashboard", "Mesas y QR", "Productos", "Pedidos", "Cuentas y pagos"]);
   await expect(menu.getByRole("link", { name: "Dashboard" })).toHaveAttribute("aria-current", "page");
-  await page.getByRole("link", { name: "Ver reportes" }).click();
-  await expect(page).toHaveURL(/\/admin\/reportes$/);
+  // US-155: Reportes se unió al Dashboard (ya no hay enlace «Ver reportes»).
+  await expect(page.getByRole("link", { name: "Ver reportes" })).toHaveCount(0);
 });
 
-test("US-157: /admin/stock y /admin/para-llevar redirigen a su pestaña nueva", async ({ page }) => {
+test("US-157 y US-155: /admin/stock, /admin/para-llevar y /admin/reportes redirigen a su pestaña nueva", async ({ page }) => {
   await entrar(page);
   await page.goto("/admin/stock");
   await expect(page).toHaveURL(/\/admin\/productos$/);
@@ -31,6 +31,11 @@ test("US-157: /admin/stock y /admin/para-llevar redirigen a su pestaña nueva", 
   await expect(page).toHaveURL(/\/admin\/mesas\?vista=mostrador&abrir=opciones$/);
   // Se abre la ficha del mostrador en «Más opciones».
   await expect(page.getByRole("checkbox", { name: "Teléfono obligatorio" })).toBeVisible();
+
+  // US-155: Reportes → Dashboard, con las fechas que traía.
+  await page.goto("/admin/reportes?desde=2026-11-01&hasta=2026-11-07");
+  await expect(page).toHaveURL(/\/admin\?desde=2026-11-01&hasta=2026-11-07$/);
+  await expect(page.getByRole("heading", { name: "Dashboard", level: 1 })).toBeVisible();
 });
 
 test("US-157: desde Productos se guarda el stock del día", async ({ page }) => {
