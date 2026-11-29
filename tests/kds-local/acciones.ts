@@ -1,4 +1,5 @@
 import type { PedidoCocina } from "../../src/features/cocina/tipos";
+import { pedidosSugeridos, prepararConsultaVoz, simularComando } from "../../src/features/cocina/comandos-voz";
 
 export function crearPedido(numero: number): PedidoCocina {
   return {
@@ -25,4 +26,10 @@ export async function cambiarEstadoKds(id: string, deshacer = false) {
   pedido.estado = deshacer ? "IN_PROGRESS" : "READY";
   pedido.listoEn = deshacer ? null : new Date().toISOString();
   return { ok: true as const };
+}
+
+export async function sugerirPedidoPorVoz(frase: string) {
+  const pedidos = window.kds.pedidos;
+  const numeros = simularComando(prepararConsultaVoz(frase, pedidos));
+  return { ids: pedidosSugeridos({ numeros }, pedidos), mensaje: undefined };
 }

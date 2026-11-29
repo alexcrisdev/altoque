@@ -1,6 +1,74 @@
 import { test, expect } from "@playwright/test";
 import type {} from "./acciones";
 
+test("US-165 anuncia el pedido una vez, agrupa y conserva el silencio", async ({ page }) => {
+  await page.addInitScript(() => {
+    const leidos: { texto: string; idioma: string }[] = [];
+    Object.defineProperty(window, "speechSynthesis", { value: {
+      getVoices: () => [], cancel() {},
+      speak(anuncio: SpeechSynthesisUtterance) { leidos.push({ texto: anuncio.text, idioma: anuncio.lang }); },
+    } });
+    Object.defineProperty(window, "pedidosLeidos", { value: leidos });
+  });
+  await page.goto("/tests/kds-local/index.html");
+  await page.getByRole("button", { name: "Activar lectura de pedidos" }).click();
+  await page.evaluate(() => {
+    const original = window.kds.pedidos[0];
+    original.items[0].observacion = null;
+    window.kds.pedidos.push({
+      ...original, id: "pedido-nuevo", numero: 11, creadoEn: new Date().toISOString(),
+      alergia: { respuesta: "YES", alergenos: ["MARISCOS"], detalle: null },
+    });
+    window.dispatchEvent(new Event("online"));
+  });
+  const leidos = () => page.evaluate(() => (window as unknown as { pedidosLeidos: unknown[] }).pedidosLeidos);
+  await expect.poll(leidos, { timeout: 10_000 }).toEqual([{ idioma: "es-PE", texto: "Nuevo: Mesa 3, 2 porciones de Ceviche clásico. Atención, alergia a Mariscos." }]);
+  await expect(page.getByRole("region", { name: "Resumen pendiente" })).toContainText("Hay 2 porciones pendientes de Ceviche clásico");
+  const consultas = await page.evaluate(() => window.kds.consultas);
+  await page.evaluate(() => window.dispatchEvent(new Event("online")));
+  await expect.poll(() => page.evaluate(() => window.kds.consultas)).toBeGreaterThan(consultas);
+  expect(await leidos()).toHaveLength(1);
+  await page.getByRole("button", { name: "Silenciar lectura de pedidos" }).click();
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Activar lectura de pedidos" })).toBeVisible();
+});
+
+test("US-164 dicta, elige y confirma, con texto de respaldo para Toqui simulado", async ({ page }) => {
+  await page.addInitScript(() => {
+    class MicrofonoSimulado {
+      lang = "";
+      onresult?: (evento: { results: { transcript: string }[][] }) => void;
+      onend?: () => void;
+      start() { setTimeout(() => {
+        this.onresult?.({ results: [[{ transcript: "Mesa tres listo" }]] });
+        this.onend?.();
+      }); }
+      abort() {}
+    }
+    Object.defineProperty(window, "SpeechRecognition", { value: MicrofonoSimulado });
+  });
+  await page.goto("/tests/kds-local/index.html");
+  const voz = page.getByRole("region", { name: "Cocina por voz" });
+  await voz.getByRole("button", { name: "Dictar comando" }).click();
+  await expect(voz.getByText("¿Cuál de estos pedidos quieres marcar listo?")).toBeVisible();
+  await voz.getByRole("button", { name: /Elegir pedido N.º 2 de Mesa 3/ }).click();
+  await voz.getByRole("button", { name: "Cancelar" }).click();
+  expect(await page.evaluate(() => window.kds.llamadas)).toHaveLength(0);
+  await voz.getByLabel("Comando de cocina").fill("El pedido número 2 ya está listo");
+  await voz.getByRole("button", { name: "Buscar pedido" }).click();
+  const confirmar = voz.getByRole("button", { name: "¿Marcar listo el pedido N.º 2 de Mesa 3?" });
+  await expect(confirmar).toBeVisible();
+  expect(await page.evaluate(() => window.kds.llamadas)).toHaveLength(0);
+  if (process.env.KDS_CAPTURAR_VOZ === "1") {
+    await page.screenshot({ path: "docs/pruebas/evidencias/us164-simulada-escritorio.png" });
+    await page.setViewportSize({ width: 360, height: 800 });
+    await page.screenshot({ path: "docs/pruebas/evidencias/us164-simulada-360px.png" });
+  }
+  await confirmar.click();
+  await expect(page.getByRole("region", { name: "Listos", exact: true })).toContainText("Pedido N.º 2");
+  expect(await page.evaluate(() => window.kds.llamadas)).toHaveLength(1);
+});
+
 test.beforeEach(async ({ page }) => {
   await page.route("**/*", (route) => new URL(route.request().url()).hostname === "127.0.0.1" ? route.continue() : route.abort());
   await page.addInitScript(() => {

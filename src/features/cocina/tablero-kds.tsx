@@ -14,6 +14,7 @@ import { describirDestino } from "../pedidos/modalidad";
 import { ETIQUETA_TIPO_INCIDENCIA, esIncidenciaDeCocina } from "../pedidos/incidencias";
 import type { PedidoCocina } from "./tipos";
 import { Insignia } from "../../components/ui";
+import { ComandoVozKds } from "./comando-voz-kds";
 
 type Panel = Awaited<ReturnType<typeof obtenerKds>>;
 type Vista = { datos: Panel; cancelados: Record<string, number>; atajos: Record<string, number> };
@@ -252,7 +253,8 @@ export function TableroKds({ inicial, tv }: { inicial: Panel; tv: boolean }) {
         Deshacer pedido {deshacer.numero} (0) · {Math.ceil((Date.parse(ultimoListo!.confirmadoEn) + PLAZO_DESHACER_KDS - ahora) / 1000)} s
       </Boton>}
     </div> : <p className="text-texto-suave">Modo TV · {sonido ? "Sonido activado" : "Toca la pantalla para habilitar el sonido"}</p>}
-    {lecturaDisponible && <Boton type="button" variante="contorno" tamano="propio" esquina="lg"
+    {!tv && <ComandoVozKds pedidos={preparacion} guardando={guardando} confirmar={(pedido) => void guardar(pedido)} />}
+    {!tv && lecturaDisponible && <Boton type="button" variante="contorno" tamano="propio" esquina="lg"
       aria-pressed={lecturaActiva} onClick={alternarLectura} className="px-4 py-2">
       {lecturaActiva ? "Silenciar lectura de pedidos" : "Activar lectura de pedidos"}
     </Boton>}
