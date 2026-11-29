@@ -118,6 +118,19 @@ test("US-166: la caja recorta con el dedo a 360 px, la IA simulada dice «Coinci
       .toContainText("Posible duplicado: n.º de operación ya usado en otro pago del restaurante");
   });
 
+  await test.step("Cuentas del admin: la misma captura coincide con el Yape registrado (no es duplicado de sí mismo)", async () => {
+    const admin = await pedido.staff("admin");
+    await admin.goto(rutaAdmin(p.ruta));
+    await admin.getByLabel(/^Captura del Yape/).setInputFiles(captura);
+    await recortarConDedo(admin, DESDE, HASTA);
+    await admin.getByRole("button", { name: "Recortar", exact: true }).click();
+    await admin.getByRole("button", { name: "Verificar captura", exact: true }).click();
+    await expect(admin.getByTestId("veredicto-yape")).toHaveAttribute("data-estado", "COINCIDE");
+    await expect(admin.getByTestId("veredicto-yape")).toContainText("pulsa «Confirmar recepción» solo si todo está bien");
+    // La IA no confirmó nada: el Yape sigue «Por verificar» con sus botones.
+    await expect(admin.getByRole("button", { name: "Confirmar recepción", exact: true })).toBeVisible();
+  });
+
   await test.step("limpieza: el admin rechaza el Yape de prueba", async () => {
     const admin = await pedido.staff("admin");
     await admin.goto(rutaAdmin(p.ruta));
