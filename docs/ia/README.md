@@ -299,3 +299,39 @@ elemento resaltado. Lo visto se guarda en `localStorage` con try/catch: si falla
   componente no llame a Claude.
 - En tus pruebas, simula el SDK como en `ia-base.test.ts` o usa el modo simulado. Nunca
   pongas una clave real en una prueba.
+
+## 10. Verificador de captura de Yape (US-166)
+
+Al cobrar con Yape en caja, la persona sube la captura del cliente, la **recorta** (solo monto,
+fecha y hora y n.º de operación; sin nombre ni celular) y Claude **lee** esos tres datos. La
+comparación con la cuenta es **sin IA** y la caja siempre registra con su botón «Registrar Yape»
+(el pago queda «Por verificar», como siempre). La imagen no se guarda en la base ni en storage.
+
+| Qué | Dónde |
+|---|---|
+| Imagen opcional en la puerta común | `preguntarAClaude({ ..., imagen: { tipo, base64 } })`: png, jpg o webp de hasta 2 MB (`TIPOS_IMAGEN`, `MAX_BYTES_IMAGEN` e `imagenValida` en `reglas.ts`). Va junto al último mensaje del usuario, no cuenta en `MAX_CARACTERES` y el servidor revisa tipo, tamaño y que el contenido sea de ese tipo. Sin `imagen`, nada cambia. |
+| Esquema, instrucciones y comparación (sin IA) | `src/features/ia/verificar-yape/reglas.ts` → `leerRespuesta`, `compararCaptura` |
+| Acción de servidor (rol CAJA, restaurante de la sesión, cuenta de ese restaurante) | `src/features/ia/verificar-yape/actions.ts` → `verificarCapturaYapeAction` |
+| Saldo de la cuenta y n.º repetido (consultas fijas, `payments.reference`) | `src/features/ia/verificar-yape/datos.ts` |
+| Recorte con canvas y pointer events (dedo, mouse y flechas) | `src/features/ia/verificar-yape/recortar-captura.tsx` + `recorte-logica.ts` |
+| Pantalla | `verificar-captura.tsx`, dentro de `src/features/pago-cierre/registrar-pago-yape.tsx` |
+| Pruebas | `tests/unit/verificar-yape-*.test.ts`, `tests/e2e/verificar-yape.spec.ts` |
+
+Resultado en pantalla:
+
+- **Coincide**: monto igual al saldo, pago de las últimas 2 horas (hora de Lima; se aceptan hasta
+  10 min «en el futuro» por el reloj del celular) y n.º de operación que no está en otro pago Yape
+  del restaurante (los rechazados no cuentan).
+- **Revisar: <motivo>**: por ejemplo «el monto no coincide (captura S/ 25.00, cuenta S/ 30.00)»,
+  «el pago es de hace más de 2 horas», «n.º de operación ya usado» o «no se ve el monto».
+- **No se pudo leer**: la imagen no es una constancia legible.
+
+Reglas: esfuerzo `"low"`, `maxTokens: 300`, código de uso `verificar-yape`. Lo que dice Claude se
+valida campo por campo; un n.º de operación que parece celular o correo se descarta. Si la IA
+falla (sin clave real, límite o error), el n.º de operación queda vacío y la caja escribe todo a
+mano, como antes. En modo simulado, la «lectura» devuelve el saldo de la cuenta, la hora actual y
+un n.º de 8 dígitos que sale de la imagen (la misma captura da el mismo n.º): así el E2E prueba
+«Coincide» y, verificando otra vez la misma captura ya registrada, «Revisar».
+
+El recorte se envía como webp (o jpeg) de hasta 900 KB y 1600 px por lado, por debajo del límite
+de 1 MB de las acciones de servidor: no hizo falta cambiar `next.config.ts`.
