@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { Boton } from "@/components/ui";
 import { formatearPrecio } from "@/features/carta/formato";
-import { VerificarCaptura } from "@/features/ia/verificar-yape/verificar-captura";
+import { VerificadorYape } from "@/features/ia/verificar-yape";
 import type { LecturaCaptura } from "@/features/ia/verificar-yape/reglas";
 import { registrarPagoYapeAction } from "./actions";
 import { centimosATexto, normalizarReferencia, parsearSoles, validarPagoYape, type CuentaACobrar } from "./pago-logica";
@@ -79,7 +79,7 @@ export function RegistrarPagoYape({ cuenta, saldoCentimos, correo = "" }: { cuen
       ) : (
         <>
         <div className="mt-4">
-          <VerificarCaptura cuenta={cuenta} alLeer={alLeer} editado={editado} />
+          <VerificadorYape objetivo={{ modo: "COBRO", cuenta }} alLeer={alLeer} editado={editado} botonConfirmar="Registrar Yape" />
         </div>
         <form onSubmit={registrar} className="mt-4 grid gap-4 sm:grid-cols-2" noValidate>
           {leidoPorIA && (

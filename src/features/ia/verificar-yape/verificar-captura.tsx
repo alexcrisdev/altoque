@@ -2,13 +2,16 @@
 
 import { useState, useTransition } from "react";
 import { Boton } from "@/components/ui";
-import type { CuentaACobrar } from "../../pago-cierre/pago-logica";
 import { verificarCapturaYapeAction } from "./actions";
+import { datosVerificacion, type ObjetivoVerificacion } from "./objetivo";
 import { RecortarCaptura, type Recorte } from "./recortar-captura";
 import { LECTURA_VACIA, MENSAJE_SIN_IA, type LecturaCaptura, type Veredicto } from "./reglas";
 
-// US-166: la IA PROPONE el monto y el n.º de operación leídos de la captura recortada y dice si
-// coinciden con la cuenta. La caja revisa y registra con su botón de siempre («Registrar Yape»).
+// US-166: componente REUTILIZABLE. La IA PROPONE lo leído de la captura recortada y dice si coincide;
+// la persona revisa y confirma con el botón de siempre de su pantalla (nunca lo hace este componente).
+// - Caja: objetivo { modo: "COBRO", cuenta } → compara con el saldo; rellena «Registrar Yape».
+// - Cuentas del admin: objetivo { modo: "PAGO", pagoId } → compara con un Yape «Por verificar»;
+//   la persona decide con «Confirmar recepción» o «Rechazar».
 
 // Verde, rojo y naranja. «No se pudo leer» no es un estado: es un aviso con los campos vacíos.
 const ESTILO: Record<Exclude<Veredicto["estado"], "ILEGIBLE">, string> = {
@@ -18,12 +21,16 @@ const ESTILO: Record<Exclude<Veredicto["estado"], "ILEGIBLE">, string> = {
 };
 const ICONO = { COINCIDE: "✓", NO_COINCIDE: "✕", POSIBLE_DUPLICADO: "!" } as const;
 
-export function VerificarCaptura({ cuenta, alLeer, editado }: {
-  cuenta: CuentaACobrar;
-  /** Rellena los campos del formulario. Con la IA caída llega la lectura vacía. */
-  alLeer: (lectura: LecturaCaptura) => void;
-  /** La caja cambió los campos después de la lectura. */
-  editado: boolean;
+export function VerificadorYape({ objetivo, alLeer, editado = false, botonConfirmar, idTitulo = "verificar-captura" }: {
+  objetivo: ObjetivoVerificacion;
+  /** Opcional: rellena los campos del formulario. Si la IA no pudo leer, llega la lectura vacía. */
+  alLeer?: (lectura: LecturaCaptura) => void;
+  /** La persona cambió los campos después de la lectura. */
+  editado?: boolean;
+  /** Botón con el que la persona confirma en su pantalla, ej. «Registrar Yape» o «Confirmar recepción». */
+  botonConfirmar: string;
+  /** Id del título: único si hay varios verificadores en la misma pantalla. */
+  idTitulo?: string;
 }) {
   const [recorte, setRecorte] = useState<Recorte | null>(null);
   const [veredicto, setVeredicto] = useState<Veredicto | null>(null);
@@ -40,33 +47,30 @@ export function VerificarCaptura({ cuenta, alLeer, editado }: {
     if (!recorte) return;
     setVeredicto(null);
     setAviso("");
-    const datos = new FormData();
-    datos.set("tipo", cuenta.tipo);
-    datos.set("id", cuenta.id);
-    datos.set("captura", recorte.imagen, "captura");
+    const datos = datosVerificacion(objetivo, recorte.imagen);
     startTransition(async () => {
       try {
         const r = await verificarCapturaYapeAction(datos);
         if (r.ok && r.veredicto.estado !== "ILEGIBLE") {
-          alLeer(r.lectura);
+          alLeer?.(r.lectura);
           setVeredicto(r.veredicto);
         } else {
-          alLeer(LECTURA_VACIA); // campos vacíos para escribir a mano
+          alLeer?.(LECTURA_VACIA); // campos vacíos para escribir a mano
           setAviso(r.ok ? MENSAJE_SIN_IA : r.mensaje);
         }
       } catch {
         // Sin conexión o error del servidor: el cobro sigue a mano, como siempre.
-        alLeer(LECTURA_VACIA);
+        alLeer?.(LECTURA_VACIA);
         setAviso(MENSAJE_SIN_IA);
       }
     });
   }
 
   return (
-    <section aria-labelledby="verificar-captura" className="rounded-xl border border-borde bg-superficie-suave p-4">
-      <h3 id="verificar-captura" className="font-semibold">Verificar captura con IA (opcional)</h3>
+    <section aria-labelledby={idTitulo} className="rounded-xl border border-borde bg-superficie-suave p-4">
+      <h3 id={idTitulo} className="font-semibold">Verificar captura con IA (opcional)</h3>
       <p className="mt-1 text-sm text-texto-suave">
-        Sube la captura que te muestra el cliente y recórtala. La IA solo propone los datos: tú revisas y registras.
+        Sube la captura que te muestra el cliente y recórtala. La IA solo propone: tú revisas y confirmas.
       </p>
 
       <div className="mt-3 grid gap-3">
@@ -82,7 +86,7 @@ export function VerificarCaptura({ cuenta, alLeer, editado }: {
           <div className={`rounded-lg border p-3 ${ESTILO[veredicto.estado]}`} data-testid="veredicto-yape" data-estado={veredicto.estado}>
             <p className="font-semibold"><span aria-hidden="true">{ICONO[veredicto.estado]} </span>{veredicto.texto}</p>
             {veredicto.avisoDestinatario && <p className="mt-1 text-sm font-medium">{veredicto.avisoDestinatario}</p>}
-            <p className="mt-1 text-sm">Revisa los datos de abajo y pulsa «Registrar Yape» si todo está bien.</p>
+            <p className="mt-1 text-sm">Revisa los datos y pulsa «{botonConfirmar}» solo si todo está bien.</p>
             {editado && <p className="mt-1 text-sm">Cambiaste los datos: este resultado era para lo que leyó la IA.</p>}
           </div>
         )}
