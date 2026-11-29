@@ -134,8 +134,8 @@ export function RecortarCaptura({ alRecortar, deshabilitado = false }: {
       {original && !recorte && (
         <>
           <p id="ayuda-recorte" className="text-sm text-texto-suave">
-            Arrastra con el dedo sobre la captura para marcar <strong>solo el monto, la fecha y hora y el n.º de
-            operación</strong>. Deja fuera el nombre y el celular del cliente. Con teclado: flechas para mover y
+            Arrastra con el dedo sobre la captura para marcar <strong>solo el monto, el destinatario (a quién se
+            pagó), la fecha y el n.º de operación</strong>. Deja fuera el nombre y el celular del cliente. Con teclado: flechas para mover y
             Shift + flechas para cambiar el tamaño.
           </p>
           <div

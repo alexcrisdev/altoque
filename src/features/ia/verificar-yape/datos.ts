@@ -1,5 +1,6 @@
 import "server-only";
 import { crearClienteServidor } from "../../../lib/supabase/server";
+import { titularBilletera } from "../../pago-cierre/capturas";
 import { obtenerCuentaMesa, obtenerCuentaParaLlevar } from "../../pago-cierre/cuentas";
 import type { CuentaACobrar } from "../../pago-cierre/pago-logica";
 
@@ -16,16 +17,39 @@ export async function saldoDeCuenta(restauranteId: string, cuenta: CuentaACobrar
   return pedido && !pedido.cierre ? pedido.saldoCentimos : null;
 }
 
-/** ¿Ese n.º de operación ya está en otro pago Yape del restaurante? (no cuenta los rechazados). */
-export async function operacionYaUsada(restauranteId: string, numeroOperacion: string): Promise<boolean> {
+/** Un Yape «Por verificar» del restaurante (modo admin), o null si no existe o ya se verificó. */
+export async function yapePendiente(restauranteId: string, pagoId: string): Promise<{ montoCentimos: number; referencia: string | null } | null> {
   const supabase = await crearClienteServidor();
-  const { count, error } = await supabase
+  const { data, error } = await supabase
+    .from("payments")
+    .select("amount, reference")
+    .eq("restaurant_id", restauranteId)
+    .eq("id", pagoId)
+    .eq("method", "YAPE")
+    .eq("status", "PENDING")
+    .maybeSingle();
+  if (error) throw new Error("No se pudo consultar el pago.");
+  if (!data) return null;
+  return { montoCentimos: Math.round(Number(data.amount) * 100), referencia: (data.reference as string | null) ?? null };
+}
+
+/** ¿Ese n.º de operación ya está en OTRO pago Yape del restaurante? (no cuenta los rechazados). */
+export async function operacionYaUsada(restauranteId: string, numeroOperacion: string, excluirPagoId?: string): Promise<boolean> {
+  const supabase = await crearClienteServidor();
+  let consulta = supabase
     .from("payments")
     .select("id", { count: "exact", head: true })
     .eq("restaurant_id", restauranteId)
     .eq("method", "YAPE")
     .eq("reference", numeroOperacion)
     .neq("status", "FAILED");
+  if (excluirPagoId) consulta = consulta.neq("id", excluirPagoId);
+  const { count, error } = await consulta;
   if (error) throw new Error("No se pudo revisar el n.º de operación.");
   return (count ?? 0) > 0;
+}
+
+/** Titular del Yape del negocio (US-102), o null si no está guardado. */
+export async function titularDelYape(restauranteId: string): Promise<string | null> {
+  return titularBilletera(restauranteId);
 }

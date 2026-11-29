@@ -5,16 +5,18 @@ import { Boton } from "@/components/ui";
 import type { CuentaACobrar } from "../../pago-cierre/pago-logica";
 import { verificarCapturaYapeAction } from "./actions";
 import { RecortarCaptura, type Recorte } from "./recortar-captura";
-import { MENSAJE_SIN_IA, type LecturaCaptura, type Veredicto } from "./reglas";
+import { LECTURA_VACIA, MENSAJE_SIN_IA, type LecturaCaptura, type Veredicto } from "./reglas";
 
 // US-166: la IA PROPONE el monto y el n.º de operación leídos de la captura recortada y dice si
 // coinciden con la cuenta. La caja revisa y registra con su botón de siempre («Registrar Yape»).
 
-const ESTILO: Record<Veredicto["estado"], string> = {
+// Verde, rojo y naranja. «No se pudo leer» no es un estado: es un aviso con los campos vacíos.
+const ESTILO: Record<Exclude<Veredicto["estado"], "ILEGIBLE">, string> = {
   COINCIDE: "border-exito-borde bg-exito-fondo text-exito-texto",
-  REVISAR: "border-aviso-borde bg-aviso-fondo text-aviso-texto",
-  ILEGIBLE: "border-borde bg-superficie-suave text-texto",
+  NO_COINCIDE: "border-peligro-borde bg-peligro-fondo text-peligro-texto",
+  POSIBLE_DUPLICADO: "border-aviso-borde bg-aviso-fondo text-aviso-texto",
 };
+const ICONO = { COINCIDE: "✓", NO_COINCIDE: "✕", POSIBLE_DUPLICADO: "!" } as const;
 
 export function VerificarCaptura({ cuenta, alLeer, editado }: {
   cuenta: CuentaACobrar;
@@ -45,12 +47,16 @@ export function VerificarCaptura({ cuenta, alLeer, editado }: {
     startTransition(async () => {
       try {
         const r = await verificarCapturaYapeAction(datos);
-        alLeer(r.lectura);
-        if (r.ok) setVeredicto(r.veredicto);
-        else setAviso(r.mensaje);
+        if (r.ok && r.veredicto.estado !== "ILEGIBLE") {
+          alLeer(r.lectura);
+          setVeredicto(r.veredicto);
+        } else {
+          alLeer(LECTURA_VACIA); // campos vacíos para escribir a mano
+          setAviso(r.ok ? MENSAJE_SIN_IA : r.mensaje);
+        }
       } catch {
         // Sin conexión o error del servidor: el cobro sigue a mano, como siempre.
-        alLeer({ monto: null, fecha: null, numeroOperacion: null, legible: false });
+        alLeer(LECTURA_VACIA);
         setAviso(MENSAJE_SIN_IA);
       }
     });
@@ -72,18 +78,15 @@ export function VerificarCaptura({ cuenta, alLeer, editado }: {
       </div>
 
       <div aria-live="polite" className="mt-3 empty:hidden">
-        {veredicto && (
-          <div className={`rounded-lg border p-3 ${ESTILO[veredicto.estado]}`} data-testid="veredicto-yape">
-            <p className="font-semibold">{veredicto.texto}</p>
-            <p className="mt-1 text-sm">
-              {veredicto.estado === "ILEGIBLE"
-                ? "Escribe el monto y el n.º de operación a mano."
-                : "Revisa los datos de abajo y pulsa «Registrar Yape» si todo está bien."}
-            </p>
+        {veredicto && veredicto.estado !== "ILEGIBLE" && (
+          <div className={`rounded-lg border p-3 ${ESTILO[veredicto.estado]}`} data-testid="veredicto-yape" data-estado={veredicto.estado}>
+            <p className="font-semibold"><span aria-hidden="true">{ICONO[veredicto.estado]} </span>{veredicto.texto}</p>
+            {veredicto.avisoDestinatario && <p className="mt-1 text-sm font-medium">{veredicto.avisoDestinatario}</p>}
+            <p className="mt-1 text-sm">Revisa los datos de abajo y pulsa «Registrar Yape» si todo está bien.</p>
             {editado && <p className="mt-1 text-sm">Cambiaste los datos: este resultado era para lo que leyó la IA.</p>}
           </div>
         )}
-        {aviso && <p role="status" className="rounded-lg border border-borde bg-superficie p-3 text-sm">{aviso}</p>}
+        {aviso && <p role="status" data-testid="aviso-yape" className="rounded-lg border border-borde bg-superficie p-3 text-sm">{aviso}</p>}
       </div>
     </section>
   );

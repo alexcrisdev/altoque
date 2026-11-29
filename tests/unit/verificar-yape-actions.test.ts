@@ -3,12 +3,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // US-166: acción del verificador de Yape. Sin Claude real ni base: todo simulado.
 vi.mock("server-only", () => ({}));
 
-const { obtenerSesion, saldoDeCuenta, operacionYaUsada, reservarConsulta, anotarTokens, crear } = vi.hoisted(() => ({
-  obtenerSesion: vi.fn(), saldoDeCuenta: vi.fn(), operacionYaUsada: vi.fn(),
+const { obtenerSesion, saldoDeCuenta, yapePendiente, titularDelYape, operacionYaUsada, reservarConsulta, anotarTokens, crear } = vi.hoisted(() => ({
+  obtenerSesion: vi.fn(), saldoDeCuenta: vi.fn(), yapePendiente: vi.fn(), titularDelYape: vi.fn(), operacionYaUsada: vi.fn(),
   reservarConsulta: vi.fn(), anotarTokens: vi.fn(), crear: vi.fn(),
 }));
 vi.mock("../../src/features/auth/sesion", () => ({ obtenerSesion }));
-vi.mock("../../src/features/ia/verificar-yape/datos", () => ({ saldoDeCuenta, operacionYaUsada }));
+vi.mock("../../src/features/ia/verificar-yape/datos", () => ({ saldoDeCuenta, yapePendiente, titularDelYape, operacionYaUsada }));
 vi.mock("../../src/features/ia/uso", () => ({ reservarConsulta, anotarTokens }));
 vi.mock("@anthropic-ai/sdk", async (importOriginal) => {
   const real = await importOriginal<typeof import("@anthropic-ai/sdk")>();
@@ -28,14 +28,18 @@ const RESTAURANTE = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
 const OTRO = "99999999-8888-4777-8666-555555555555";
 const USUARIO = "11111111-2222-4333-8444-555555555555";
 const CUENTA = "33333333-4444-4555-8666-777777777777";
+const PAGO = "44444444-5555-4666-8777-888888888888";
+const TITULAR = "Pollería Demo SAC";
 const sesionCon = (rol: string, restaurantId = RESTAURANTE) => ({
   usuario: { id: USUARIO },
   membresias: [{ restaurantId, branchId: null, rol }],
 });
 
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, ...new Array(64).fill(0)]);
-function formulario({ tipo = "PARA_LLEVAR", id = CUENTA, archivo = new Blob([PNG], { type: "image/png" }) as Blob | null } = {}) {
+function formulario({ tipo = "PARA_LLEVAR", id = CUENTA, archivo = new Blob([PNG], { type: "image/png" }) as Blob | null, modo = "" } = {}) {
   const f = new FormData();
+  if (modo) f.set("modo", modo);
+  if (modo === "PAGO") f.set("pagoId", id);
   f.set("tipo", tipo);
   f.set("id", id);
   if (archivo) f.set("captura", archivo);
@@ -50,7 +54,7 @@ function respuestaClaude(texto: string) {
   };
 }
 const lecturaClaude = (extra: Record<string, unknown> = {}) => JSON.stringify({
-  monto: 30, fecha: fechaLima(Date.now() - 5 * 60_000), numeroOperacion: "12345678", legible: true, ...extra,
+  monto: 30, numeroOperacion: "12345678", destinatario: "Polleria Demo", fecha: fechaLima(Date.now()), legible: true, ...extra,
 });
 
 beforeEach(() => {
@@ -58,6 +62,8 @@ beforeEach(() => {
   vi.stubEnv("IA_SIMULADA", "");
   obtenerSesion.mockResolvedValue(sesionCon("CASHIER"));
   saldoDeCuenta.mockResolvedValue(3000);
+  yapePendiente.mockResolvedValue({ montoCentimos: 3000, referencia: "12345678" });
+  titularDelYape.mockResolvedValue(TITULAR);
   operacionYaUsada.mockResolvedValue(false);
   reservarConsulta.mockResolvedValue({ resultado: "OK", usoId: 1 });
   anotarTokens.mockResolvedValue(undefined);
@@ -68,7 +74,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
-  for (const f of [obtenerSesion, saldoDeCuenta, operacionYaUsada, reservarConsulta, anotarTokens, crear]) f.mockReset();
+  for (const f of [obtenerSesion, saldoDeCuenta, yapePendiente, titularDelYape, operacionYaUsada, reservarConsulta, anotarTokens, crear]) f.mockReset();
 });
 
 describe("verificarCapturaYapeAction: permisos y cuenta", () => {
@@ -130,21 +136,35 @@ describe("verificarCapturaYapeAction: lectura y comparación", () => {
     expect(cuerpo.system[0].text).toBe(INSTRUCCIONES);
     expect(cuerpo.messages[0].content[0]).toMatchObject({ type: "image", source: { media_type: "image/png" } });
     expect(reservarConsulta).toHaveBeenCalledWith({ restauranteId: RESTAURANTE, usuarioId: USUARIO, funcion: "verificar-yape" });
-    expect(operacionYaUsada).toHaveBeenCalledWith(RESTAURANTE, "12345678");
+    expect(operacionYaUsada).toHaveBeenCalledWith(RESTAURANTE, "12345678", undefined);
   });
 
-  it("monto distinto y operación repetida → Revisar con motivos claros", async () => {
-    crear.mockResolvedValue(respuestaClaude(lecturaClaude({ monto: 25 })));
-    operacionYaUsada.mockResolvedValue(true);
+  it("monto y destinatario distintos → No coincide con motivos claros", async () => {
+    crear.mockResolvedValue(respuestaClaude(lecturaClaude({ monto: 25, destinatario: "Otro Negocio" })));
     const r = await verificarCapturaYapeAction(formulario());
     expect(r).toMatchObject({
       ok: true,
-      veredicto: { estado: "REVISAR", texto: "Revisar: el monto no coincide (captura S/ 25.00, cuenta S/ 30.00); n.º de operación ya usado" },
+      veredicto: {
+        estado: "NO_COINCIDE",
+        texto: "No coincide: el monto no coincide (captura S/ 25.00, cuenta S/ 30.00); "
+          + "el destinatario no coincide (captura «Otro Negocio», Yape del negocio «Pollería Demo SAC»)",
+      },
     });
   });
 
+  it("n.º usado en otro pago → Posible duplicado", async () => {
+    operacionYaUsada.mockResolvedValue(true);
+    expect(await verificarCapturaYapeAction(formulario())).toMatchObject({ ok: true, veredicto: { estado: "POSIBLE_DUPLICADO" } });
+  });
+
+  it("sin titular guardado: muestra el destinatario para que la caja lo revise", async () => {
+    titularDelYape.mockResolvedValue(null);
+    const r = await verificarCapturaYapeAction(formulario());
+    expect(r).toMatchObject({ ok: true, veredicto: { estado: "COINCIDE", avisoDestinatario: expect.stringContaining("«Polleria Demo»") } });
+  });
+
   it("no legible → No se pudo leer", async () => {
-    crear.mockResolvedValue(respuestaClaude(JSON.stringify({ monto: null, fecha: null, numeroOperacion: null, legible: false })));
+    crear.mockResolvedValue(respuestaClaude(JSON.stringify({ monto: null, numeroOperacion: null, destinatario: null, fecha: null, legible: false })));
     expect(await verificarCapturaYapeAction(formulario())).toMatchObject({ ok: true, veredicto: { estado: "ILEGIBLE" } });
     expect(operacionYaUsada).not.toHaveBeenCalled();
   });
@@ -154,6 +174,33 @@ describe("verificarCapturaYapeAction: lectura y comparación", () => {
     const r = await verificarCapturaYapeAction(formulario());
     expect(r).toMatchObject({ ok: true, simulada: true, veredicto: { estado: "COINCIDE" }, lectura: { monto: 30 } });
     expect(crear).not.toHaveBeenCalled();
+  });
+});
+
+describe("verificarCapturaYapeAction: modo PAGO (Cuentas del admin)", () => {
+  it.each([["OWNER"], ["ADMIN"]])("%s compara con el Yape «Por verificar» y excluye ese mismo pago del duplicado", async (rol) => {
+    obtenerSesion.mockResolvedValue(sesionCon(rol));
+    const r = await verificarCapturaYapeAction(formulario({ modo: "PAGO", id: PAGO }));
+    expect(yapePendiente).toHaveBeenCalledWith(RESTAURANTE, PAGO);
+    expect(operacionYaUsada).toHaveBeenCalledWith(RESTAURANTE, "12345678", PAGO);
+    expect(r).toMatchObject({ ok: true, veredicto: { estado: "COINCIDE" } });
+    expect(saldoDeCuenta).not.toHaveBeenCalled();
+  });
+
+  it("CAJA no usa el modo PAGO", async () => {
+    expect(await verificarCapturaYapeAction(formulario({ modo: "PAGO", id: PAGO }))).toMatchObject({ ok: false, codigo: "FORBIDDEN" });
+    expect(yapePendiente).not.toHaveBeenCalled();
+  });
+
+  it("pago que no es del restaurante o ya verificado → rechaza sin llamar a Claude", async () => {
+    obtenerSesion.mockResolvedValue(sesionCon("ADMIN"));
+    yapePendiente.mockResolvedValue(null);
+    expect(await verificarCapturaYapeAction(formulario({ modo: "PAGO", id: PAGO }))).toMatchObject({ ok: false, codigo: "CUENTA" });
+    expect(crear).not.toHaveBeenCalled();
+  });
+
+  it("modo inventado → rechaza", async () => {
+    expect(await verificarCapturaYapeAction(formulario({ modo: "BORRAR" }))).toMatchObject({ ok: false, codigo: "CUENTA" });
   });
 });
 

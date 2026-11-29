@@ -25,9 +25,9 @@ export function RegistrarPagoYape({ cuenta, saldoCentimos, correo = "" }: { cuen
   const [leidoPorIA, setLeidoPorIA] = useState(false);
   const [editado, setEditado] = useState(false);
 
-  // Con la IA caída la lectura llega vacía: el n.º queda en blanco y el monto como siempre.
+  // Si la IA no pudo leer, la lectura llega vacía: los campos quedan en blanco para escribir a mano.
   function alLeer(lectura: LecturaCaptura) {
-    if (lectura.monto !== null) setMonto(lectura.monto.toFixed(2));
+    setMonto(lectura.monto !== null ? lectura.monto.toFixed(2) : "");
     setReferencia(lectura.numeroOperacion ?? "");
     setLeidoPorIA(lectura.monto !== null || lectura.numeroOperacion !== null);
     setEditado(false);
