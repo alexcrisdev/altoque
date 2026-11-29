@@ -107,10 +107,15 @@ Qué se hizo (sin migración):
 1. **Respuesta inmediata:** al tocar, el botón se marca al instante, el texto bajo el selector dice «Cargando…»
    (`role="status"`) y el contenido se atenúa con `aria-busy` sin cambiar de tamaño (transición con
    `useTransition` + `router.push`, `src/features/dashboard/vista/zona-periodo.tsx`).
-2. **Datos guardados de períodos cerrados:** `obtenerDashboardGuardado` con `"use cache"`,
+2. **Datos guardados de períodos cerrados:** `obtenerDashboardGuardado` con `"use cache: remote"`,
    `cacheLife("hours")` y `cacheTag("dashboard:<restaurante>")`; clave restaurante + tipo + rango
    (`claveDashboard`). Hoy y las fechas que incluyen hoy siguen en vivo. Cancelar un pedido o marcar una
    devolución borra la etiqueta (`estado-actions.ts`, `devoluciones-actions.ts`).
+   - **`remote` y no `use cache`:** en Vercel cada instancia tiene su propia memoria (casi nunca acertaría) y
+     borrar la etiqueta solo afectaría a la instancia que atendió la cancelación. El almacenamiento remoto se
+     comparte entre instancias. Según la guía de Next, el proveedor lo da solo (no hay que configurar nada en
+     `next.config.ts`); en local o en servidor propio, sin `cacheHandlers`, queda en memoria. Las mediciones
+     de arriba son con `next start` (una sola instancia).
    - La caché no puede leer cookies: usa el cliente del servidor con el restaurante que valida `requerirPanel`.
    - La **satisfacción no entra en la caché**: `order_ratings` solo la leen usuarios con sesión (US-093). Se
      calcula en vivo (consulta chica), con la lista de pedidos de prueba guardada aparte.

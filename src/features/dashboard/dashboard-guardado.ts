@@ -10,7 +10,11 @@ import { obtenerIdsPedidosDePrueba } from "./pedidos-de-prueba";
 import { etiquetaDashboard, periodoCerrado, type ClaveDashboard } from "./periodo-logica";
 
 // US-155: los números de un período CERRADO (7 días, 30 días, fechas pasadas) ya no cambian:
-// se guardan por restaurante y rango («use cache», unas horas) y la segunda vez salen al instante.
+// se guardan por restaurante y rango («use cache: remote», unas horas) y la segunda vez salen al
+// instante. «remote» y no «use cache»: en Vercel cada instancia tiene su propia memoria (casi nunca
+// acertaría) y borrar la etiqueta solo afectaría a la instancia que atendió la cancelación; el
+// almacenamiento remoto se comparte entre instancias (Vercel lo da solo, sin configurar nada).
+// En local (next start) sin `cacheHandlers` queda en memoria, igual que antes.
 // Hoy no pasa por aquí (sigue en vivo). Al cancelar un pedido o marcar una devolución se borra la
 // etiqueta del restaurante (estado-actions.ts y devoluciones-actions.ts).
 //
@@ -23,10 +27,12 @@ class DashboardIncompleto extends Error {}
 
 const servidor = () => crearClienteAdmin() as unknown as Cliente;
 
+// SEGURIDAD: solo se llama con el restaurante validado por requerirPanel (dashboard-consultas.ts).
+// Usa el cliente del servidor (sin RLS), así que nunca debe recibir un restaurante del navegador.
 export async function obtenerDashboardGuardado(
   restauranteId: string, tipo: ClaveDashboard["tipo"], desde: string, hasta: string,
 ): Promise<DatosDashboard> {
-  "use cache";
+  "use cache: remote";
   cacheLife("hours");
   cacheTag(etiquetaDashboard(restauranteId));
   const datos = await obtenerDashboard(restauranteId, periodoCerrado(tipo, desde, hasta), Date.now(), servidor(), false);
@@ -38,7 +44,7 @@ export async function obtenerDashboardGuardado(
 // Pedidos de prueba del restaurante (US-111), guardados igual que los datos: en un período cerrado
 // no aparecen pedidos de prueba nuevos. Se devuelven como lista (lo guardado debe poder copiarse).
 async function idsPruebaGuardados(restauranteId: string): Promise<string[]> {
-  "use cache";
+  "use cache: remote";
   cacheLife("hours");
   cacheTag(etiquetaDashboard(restauranteId));
   return [...await obtenerIdsPedidosDePrueba(servidor(), restauranteId)];

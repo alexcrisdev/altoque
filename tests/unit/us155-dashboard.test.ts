@@ -245,9 +245,12 @@ describe("US-155 · datos guardados de períodos cerrados", () => {
     }
   });
 
-  it("la caché usa «use cache» con cacheLife de horas y la etiqueta del restaurante; cancelar o devolver la borra", () => {
+  it("la caché es «use cache: remote» (compartida entre instancias) con cacheLife de horas y la etiqueta del restaurante; cancelar o devolver la borra", () => {
     const guardado = readFileSync("src/features/dashboard/dashboard-guardado.ts", "utf8");
-    expect(guardado).toMatch(/"use cache";\s*cacheLife\("hours"\);\s*cacheTag\(etiquetaDashboard\(restauranteId\)\);/);
+    // «remote»: en Vercel la memoria de cada instancia casi nunca acierta y no se borraría en todas.
+    expect(guardado.match(/"use cache: remote";\s*cacheLife\("hours"\);\s*cacheTag\(etiquetaDashboard\(restauranteId\)\);/g)).toHaveLength(2);
+    expect(guardado).not.toMatch(/"use cache";/);
+    expect(guardado).toMatch(/SEGURIDAD: solo se llama con el restaurante validado por requerirPanel/);
     expect(readFileSync("src/features/pedidos/estado-actions.ts", "utf8")).toMatch(/nuevoEstado === "CANCELLED"[\s\S]*updateTag\(etiquetaDashboard\(id\)\)/);
     expect(readFileSync("src/features/pago-cierre/devoluciones-actions.ts", "utf8")).toMatch(/updateTag\(etiquetaDashboard\(id\)\)/);
   });
