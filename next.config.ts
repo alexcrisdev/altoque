@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { REDIRECCIONES_ADMIN } from "./src/lib/redirecciones-admin";
 
 // US-029: cabeceras de seguridad en todas las respuestas.
 // HTTPS (Strict-Transport-Security) ya lo agrega Vercel.
@@ -13,6 +14,10 @@ const nextConfig: NextConfig = {
   cacheComponents: true,
   async headers() {
     return [{ source: "/:path*", headers: cabecerasSeguridad }];
+  },
+  // US-157: rutas viejas del admin → su pestaña nueva.
+  async redirects() {
+    return REDIRECCIONES_ADMIN;
   },
   partialPrefetching: true,
   turbopack: {
