@@ -14,8 +14,9 @@ llama a Claude. **Sin migración**: todo sale de consultas fijas de solo lectura
   (cada número de la respuesta debe estar en los datos enviados; si no, mensaje genérico).
 - Solo CASHIER, ADMIN y OWNER (servidor). Sin datos personales de clientes.
 
-> ADMIN y OWNER **no entran a `/caja`** (US-106: el panel de caja es solo para CASHIER). La acción
-> ya los acepta y el componente es reutilizable; falta decidir en qué pantalla del admin lo ven.
+> ADMIN y OWNER **no entran a `/caja`** (US-106: el panel de caja es solo para CASHIER). Ven el mismo
+> «Cuadre del día» en **Cuentas y pagos** (`/admin/cuentas`), debajo de la lista de cuentas (aprobado
+> por Alexander). E2E: `US-167: el admin ve el mismo cuadre en Cuentas y pagos`.
 
 ## Pruebas automáticas
 

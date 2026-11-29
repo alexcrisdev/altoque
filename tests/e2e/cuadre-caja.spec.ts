@@ -58,3 +58,14 @@ test("US-167: la caja ve el cuadre a 360 px, calcula la diferencia con color y T
     await expect(cuadre.getByRole("alert")).toContainText("un número de 0 o más");
   });
 });
+
+test("US-167: el admin ve el mismo cuadre en Cuentas y pagos (solo lectura) y Toqui explica", async ({ page }) => {
+  await page.goto("/login");
+  await iniciarSesion(page, "admin");
+  await page.goto("/admin/cuentas");
+  const cuadre = page.getByRole("region", { name: "Cuadre del día", exact: true });
+  await expect(cuadre).toBeVisible();
+  await expect(cuadre.getByText("Efectivo esperado", { exact: true })).toBeVisible();
+  await cuadre.getByRole("button", { name: "Explicar con Toqui", exact: true }).click();
+  await expect(cuadre.getByTestId("explicacion-toqui")).toHaveAttribute("data-verificada", "true");
+});
