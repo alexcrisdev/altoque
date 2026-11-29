@@ -29,7 +29,7 @@ cambió; 4 MB de imagen ≈ 5.3 MB en base64. Sin `imagen`, la llamada queda igu
 |---|---|---|
 | Imagen opcional en `preguntarAClaude` | `tests/unit/ia-base.test.ts` | imagen antes del texto y fuera del límite de caracteres, datos personales en el texto, gif / tipo falso / base64 inválido / vacía / más de 4 MB rechazados sin llamar a Claude ni a la base, png-jpg-webp hasta 4 MB exactos, modo simulado con imagen, sin imagen igual que antes |
 | Comparación sin IA | `tests/unit/verificar-yape-reglas.test.ts` | Coincide, monto distinto, fecha que no es de hoy, destinatario distinto o sin titular, Posible duplicado (y con otros motivos), n.º distinto al registrado (admin), datos null, no legible, nombres cortados y siglas, valores raros, celular o correo descartados |
-| Acción de servidor | `tests/unit/verificar-yape-actions.test.ts` | roles (CAJA en cobro; OWNER/ADMIN en pago), restaurante de la sesión, cuenta o pago de otro restaurante, datos e imagen inválidos, salida estructurada + low + 300 tokens, los tres estados, modo simulado, IA caída → campos vacíos sin romper, **la imagen y su base64 no llegan a `console` ni a `ai_usage`** |
+| Acción de servidor | `tests/unit/verificar-yape-actions.test.ts` | roles (CAJA en cobro; OWNER/ADMIN en pago), restaurante de la sesión, cuenta o pago de otro restaurante, datos e imagen inválidos, salida estructurada + low + 400 tokens, los tres estados, modo simulado, IA caída → campos vacíos sin romper, **la imagen y su base64 no llegan a `console` ni a `ai_usage`** |
 | Componente y recorte | `tests/unit/verificar-yape-objetivo.test.ts`, `tests/unit/verificar-yape-recorte.test.ts` | datos que manda cada modo (solo ids y la captura), tipos y tamaño, dedo → fracciones, teclado, tamaño de salida |
 | E2E (Supabase local, IA simulada) | `tests/e2e/verificar-yape.spec.ts` | a 360 px y con el **dedo** (pointer events `touch`): «Verificar captura» desactivado hasta recortar, «Coincide» rellena monto y n.º sin registrar nada, la caja registra, la misma captura otra vez → «Posible duplicado» |
 
@@ -85,4 +85,5 @@ Yape» en la frase «Revisa los datos y pulsa «…» solo si todo está bien».
 - `us166-real-3-360.png`: captura 3 a 360 px: el monto S/ 12.00 coincide y solo fallan fecha y destinatario.
 
 **Observación:** la salida usó entre 246 y 291 tokens de los 300 permitidos (`MAX_TOKENS`). Si una
-respuesta llega a 300, el JSON queda cortado y sale «No se pudo leer». Conviene subirlo a 400.
+respuesta llegaba a 300, el JSON quedaba cortado y salía «No se pudo leer». **Se subió a 400**
+(commit «US-166: maxTokens 400 para no cortar la respuesta»).

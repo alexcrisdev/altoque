@@ -333,7 +333,7 @@ El destinatario se compara sin tildes ni mayúsculas y acepta nombres cortados (
 Pérez López»). Si el restaurante no tiene titular guardado, se muestra «Destinatario en la captura:
 …, verifica que sea el Yape del negocio» y no cambia el estado.
 
-Reglas: esfuerzo `"low"`, `maxTokens: 300`, código de uso `verificar-yape`. Lo que dice Claude se
+Reglas: esfuerzo `"low"`, `maxTokens: 400`, código de uso `verificar-yape`. Lo que dice Claude se
 valida campo por campo; un n.º de operación que parece celular o correo se descarta y al destinatario
 se le quitan números. En modo simulado la «lectura» es perfecta (monto esperado, hoy, el titular y un
 n.º de 8 dígitos que sale de la imagen): así el E2E prueba «Coincide» y, verificando otra vez la misma

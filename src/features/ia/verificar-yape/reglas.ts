@@ -5,7 +5,7 @@ import { normalizarReferencia } from "../../pago-cierre/pago-logica";
 import { quitarDatosPersonales } from "../reglas";
 
 export const FUNCION_USO = "verificar-yape";
-export const MAX_TOKENS = 300;
+export const MAX_TOKENS = 400; // la prueba real usó 246-291: 300 quedaba justo y cortaba el JSON
 const MONTO_MAXIMO_SOLES = 100_000;
 const DESTINATARIO_MAXIMO = 80;
 const LIMA_MS = 5 * 60 * 60 * 1000; // Perú: UTC-5, sin horario de verano

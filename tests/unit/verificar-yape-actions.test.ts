@@ -126,11 +126,11 @@ describe("verificarCapturaYapeAction: permisos y cuenta", () => {
 });
 
 describe("verificarCapturaYapeAction: lectura y comparación", () => {
-  it("manda la imagen con salida estructurada, esfuerzo low y 300 tokens, y devuelve Coincide", async () => {
+  it("manda la imagen con salida estructurada, esfuerzo low y 400 tokens, y devuelve Coincide", async () => {
     const r = await verificarCapturaYapeAction(formulario());
     expect(r).toMatchObject({ ok: true, veredicto: { estado: "COINCIDE", texto: "Coincide" }, simulada: false });
     const cuerpo = crear.mock.calls[0][0];
-    expect(cuerpo.max_tokens).toBe(300);
+    expect(cuerpo.max_tokens).toBe(400);
     expect(cuerpo.output_config.effort).toBe("low");
     expect(cuerpo.output_config.format.type).toBe("json_schema");
     expect(cuerpo.system[0].text).toBe(INSTRUCCIONES);
