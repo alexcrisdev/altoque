@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { Boton } from "@/components/ui";
-import { calcularCuadreAction } from "./actions";
+import { calcularCuadreAction, explicarCuadreAction } from "./actions";
 import { soles, type CuadreDia, type Diferencia, type TipoReferencia } from "./cuadre-logica";
 
 // US-167: «Cuadre del día» reutilizable (caja hoy; Cuentas del admin cuando lo aprueben).
@@ -28,6 +28,9 @@ export function CuadreDelDia({ inicial }: { inicial: CuadreDia }) {
   const [diferencia, setDiferencia] = useState<Diferencia | null>(null);
   const [error, setError] = useState("");
   const [calculando, startTransition] = useTransition();
+  const [explicacion, setExplicacion] = useState<{ texto: string; verificada: boolean } | null>(null);
+  const [avisoToqui, setAvisoToqui] = useState("");
+  const [explicando, startExplicar] = useTransition();
 
   // /caja se refresca sola: se toman los totales nuevos y, si cambió el efectivo esperado,
   // la diferencia anterior ya no vale (hay que volver a calcularla).
@@ -53,6 +56,21 @@ export function CuadreDelDia({ inicial }: { inicial: CuadreDia }) {
         setDiferencia(r.diferencia);
       } catch {
         setError("No se pudo conectar. Revisa tu conexión y vuelve a intentar.");
+      }
+    });
+  }
+
+  // Si la IA falla, el cuadre se ve igual: solo no aparece la explicación.
+  function explicar() {
+    setExplicacion(null);
+    setAvisoToqui("");
+    startExplicar(async () => {
+      try {
+        const r = await explicarCuadreAction(contado);
+        if (r.ok) setExplicacion({ texto: r.texto, verificada: r.verificada });
+        else setAvisoToqui(r.mensaje);
+      } catch {
+        setAvisoToqui("Toqui no está disponible ahora.");
       }
     });
   }
@@ -103,6 +121,24 @@ export function CuadreDelDia({ inicial }: { inicial: CuadreDia }) {
             {DIFERENCIA[diferencia.estado].texto(soles(diferencia.montoCentimos))}
           </p>
         )}
+      </div>
+
+      <div className="mt-4 grid gap-2">
+        <Boton type="button" onClick={explicar} cargando={explicando} className="justify-self-start">
+          {explicando ? "Toqui está revisando…" : "Explicar con Toqui"}
+        </Boton>
+        <div aria-live="polite" className="empty:hidden">
+          {explicacion && (
+            <div className="rounded-lg border border-info-borde bg-info-fondo p-3 text-info-texto" data-testid="explicacion-toqui"
+              data-verificada={explicacion.verificada}>
+              <p className="whitespace-pre-line">{explicacion.texto}</p>
+              {explicacion.verificada && (
+                <p className="mt-1 text-xs">Toqui solo explica los números de arriba; revisa antes de corregir algo.</p>
+              )}
+            </div>
+          )}
+          {avisoToqui && <p role="status" className="text-sm text-texto-suave">{avisoToqui}</p>}
+        </div>
       </div>
 
       <h3 className="mt-5 font-semibold">Qué revisar</h3>

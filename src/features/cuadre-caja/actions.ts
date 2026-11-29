@@ -1,8 +1,12 @@
 "use server";
 
+import { preguntarAClaude } from "../ia/claude";
 import { accesoCuadre } from "./acceso";
 import { obtenerCuadreDia } from "./cuadre";
 import { calcularDiferencia, leerEfectivoContado, type CuadreDia, type Diferencia } from "./cuadre-logica";
+import {
+  FUNCION_USO, INSTRUCCIONES, MAX_TOKENS, MENSAJE_CIFRAS, cifrasInventadas, datosParaToqui, mensajeParaToqui, respuestaSimulada,
+} from "./toqui-logica";
 
 // US-167: cuadre del día. Los números los calcula la base en el servidor; el navegador solo
 // manda el efectivo contado (texto), que se valida aquí.
@@ -25,4 +29,45 @@ export async function calcularCuadreAction(contado: unknown): Promise<RespuestaC
   } catch {
     return { ok: false, mensaje: MENSAJE_ERROR };
   }
+}
+
+export type RespuestaToquiCuadre =
+  | { ok: true; texto: string; verificada: boolean; simulada: boolean }
+  | { ok: false; mensaje: string };
+
+/**
+ * «Explicar con Toqui»: Claude explica los números que YA calculó la base y sugiere qué revisar.
+ * A Claude solo van totales y referencias de cuentas (sin nombres, correos ni teléfonos). Si la
+ * respuesta trae una cifra que no estaba en los datos, se muestra un mensaje genérico.
+ */
+export async function explicarCuadreAction(contado: unknown): Promise<RespuestaToquiCuadre> {
+  const acceso = await accesoCuadre();
+  if (!acceso) return { ok: false, mensaje: MENSAJE_SIN_PERMISO };
+  const efectivo = leerEfectivoContado(contado);
+  if (!efectivo.ok) return { ok: false, mensaje: efectivo.mensaje };
+
+  let cuadre: CuadreDia;
+  try {
+    cuadre = await obtenerCuadreDia(acceso.restauranteId);
+  } catch {
+    return { ok: false, mensaje: MENSAJE_ERROR };
+  }
+  const datos = datosParaToqui(cuadre, efectivo.centimos, calcularDiferencia(cuadre.efectivoCentimos, efectivo.centimos));
+  const respuesta = await preguntarAClaude({
+    instrucciones: INSTRUCCIONES,
+    mensajes: [{ rol: "usuario", texto: mensajeParaToqui(datos) }],
+    esfuerzo: "low",
+    maxTokens: MAX_TOKENS,
+    uso: { restauranteId: acceso.restauranteId, usuarioId: acceso.usuarioId, funcion: FUNCION_USO },
+    respuestaSimulada: respuestaSimulada(datos),
+  });
+  if (!respuesta.ok) return { ok: false, mensaje: respuesta.motivo };
+
+  const inventadas = cifrasInventadas(respuesta.texto, datos);
+  if (inventadas.length) {
+    // Solo la cantidad: nunca el texto de la respuesta ni los datos.
+    console.error(JSON.stringify({ evento: "ia-cifras", funcion: FUNCION_USO, inventadas: inventadas.length }));
+    return { ok: true, texto: MENSAJE_CIFRAS, verificada: false, simulada: respuesta.simulada };
+  }
+  return { ok: true, texto: respuesta.texto, verificada: true, simulada: respuesta.simulada };
 }
