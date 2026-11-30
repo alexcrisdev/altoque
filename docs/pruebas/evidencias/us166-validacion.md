@@ -1,8 +1,14 @@
 # US-166: Verificador de captura de Yape: validación
 
 Rama `dev/veronica`. La IA siempre en modo simulado en pruebas (`IA_SIMULADA=1`): el CI nunca
-llama a Claude. Sin migraciones: el n.º de operación repetido usa `payments.reference` y el
-destinatario se compara con `restaurants.wallet_holder_name` (de US-102).
+llama a Claude. El destinatario se compara con `restaurants.wallet_holder_name` (de US-102).
+
+> **Migración ADITIVA pendiente de aplicar en la base compartida ANTES del merge:**
+> `supabase/migrations/20261129120000_us166_numero_operacion_yape.sql` (la aplica Alexander con
+> dry-run y db push). Agrega el n.º de operación a `verificar_pago_captura` (parámetro opcional al
+> final; se reemplaza la firma vieja) y un trigger en `payments` que rechaza un n.º Yape repetido en
+> el mismo restaurante (`OPERACION_DUPLICADA`, con `pg_advisory_xact_lock`). No toca datos viejos ni
+> el check que impide guardar 13 o más dígitos.
 
 ## Qué hace (texto oficial de Jira)
 
@@ -36,7 +42,9 @@ cambió; 4 MB de imagen ≈ 5.3 MB en base64. Sin `imagen`, la llamada queda igu
 | Acción de servidor | `tests/unit/verificar-yape-actions.test.ts` | roles (CAJA en cobro; OWNER/ADMIN en pago), restaurante de la sesión, cuenta o pago de otro restaurante, datos e imagen inválidos, salida estructurada + low + 400 tokens, los tres estados, modo simulado, IA caída → campos vacíos sin romper, **la imagen y su base64 no llegan a `console` ni a `ai_usage`** |
 | Componente y recorte | `tests/unit/verificar-yape-objetivo.test.ts`, `tests/unit/verificar-yape-recorte.test.ts` | datos que manda cada modo (solo ids y la captura), tipos y tamaño, dedo → fracciones, teclado, tamaño de salida |
 | Captura del cliente | `tests/unit/verificar-yape-captura-cliente.test.ts` | otro restaurante → prohibido; ya verificada, rechazada, eliminada o de 24 h o más → no disponible; base64 sin URL; monto de la base (`expected_amount`); imagen repetida u operación usada → posible duplicado; roles; sin imagen en los registros |
-| E2E captura del cliente | `tests/e2e/verificar-yape-captura-cliente.spec.ts` | el cliente sube su captura, caja toca «🔍 Verificar con IA», recorta con el dedo a 360 px, ve «Coincide» y confirma «Llegó completo» |
+| E2E captura del cliente | `tests/e2e/verificar-yape-captura-cliente.spec.ts` | el cliente sube dos capturas; caja toca «🔍 Verificar con IA», recorta con el dedo a 360 px, ve «Coincide» y confirma «Llegó completo» con el n.º que propuso la IA (queda en `payments.reference`); en la segunda, el mismo n.º muestra «Ese n.º de operación ya se usó…» |
+| N.º de operación (integración, Supabase local) | `tests/rls/us166-operacion-yape.test.ts` | mismo n.º en dos Yape del restaurante → OPERACION_DUPLICADA (captura y Yape a mano); en restaurantes distintos se permite; un pago FAILED no bloquea; «No llegó» no exige n.º; n.º mal escrito → INVALID_OPERATION_NUMBER; CASHIER sí, mesero, otro restaurante y anon no |
+| Normalización del n.º | `tests/unit/numero-operacion.test.ts`, `tests/unit/capturas-*.test.ts` | espacios y guiones, 6 a 12 dígitos, vacío no se manda, 13+ dígitos no, mensaje del duplicado |
 | E2E (Supabase local, IA simulada) | `tests/e2e/verificar-yape.spec.ts` | a 360 px y con el **dedo** (pointer events `touch`): «Verificar captura» desactivado hasta recortar, «Coincide» rellena monto y n.º sin registrar nada, la caja registra, la misma captura otra vez → «Posible duplicado» |
 
 Resultados locales: `npm test`, `npm run typecheck`, `npm run build` y `npx eslint` en los archivos

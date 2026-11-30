@@ -367,6 +367,15 @@ se le quitan números. En modo simulado la «lectura» es perfecta (monto espera
 n.º de 8 dígitos que sale de la imagen): así el E2E prueba «Coincide» y, verificando otra vez la misma
 captura ya registrada, «Posible duplicado».
 
+**N.º de operación único por restaurante (migración `20261129120000_us166_numero_operacion_yape.sql`).**
+En la captura del cliente, el campo «N.º de operación» viene prellenado con lo que leyó la IA y la caja
+lo puede corregir; se manda al confirmar («Llegó completo» o monto parcial), no con «No llegó».
+`verificar_pago_captura` recibe `p_numero_operacion` (solo dígitos, 6 a 12) y lo guarda en
+`payments.reference`. Un trigger en `payments` rechaza con `OPERACION_DUPLICADA` un Yape cuyo n.º
+(sin espacios ni guiones) ya está en otro Yape del restaurante que no esté rechazado; vale para el Yape
+a mano y para la captura. Mensaje: «Ese n.º de operación ya se usó en otro pago de este restaurante.
+Revisa la captura». **La aplica Alexander (dry-run y db push) antes del merge.**
+
 El recorte se envía como webp (o jpeg) de hasta 900 KB y 1600 px por lado, por debajo del límite
 de 1 MB de las acciones de servidor: no hizo falta cambiar `next.config.ts`.
 

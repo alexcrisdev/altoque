@@ -10,7 +10,8 @@ test.use({ actionTimeout: 20_000 });
 
 // US-166 (modo CAPTURA): el cliente sube su captura desde el celular; caja toca «🔍 Verificar con
 // IA», la captura se abre en el recortador (sin descargarla ni subirla a mano), recorta, ve
-// «Coincide» y confirma «Llegó completo». IA_SIMULADA=1 (nunca llama a Claude). Solo Supabase local.
+// «Coincide» y confirma «Llegó completo» con el n.º que propuso la IA. Un segundo intento con el
+// mismo n.º muestra el aviso. IA_SIMULADA=1 (nunca llama a Claude). Solo Supabase local.
 test("US-166: caja verifica con IA la captura que subió el cliente y confirma «Llegó completo»", async ({ page, pedido }) => {
   expect(MESA_NUMERO, "Solo usa la mesa reservada para E2E").toBe(5);
   prepararRecuperacion(pedido);
@@ -50,7 +51,9 @@ test("US-166: caja verifica con IA la captura que subió el cliente y confirma �
   await confirmarYVerificar(page, pedido);
   expect((await cuentaPropia(pedido)).status).toBe("PENDING");
 
-  await test.step("cliente: sube la captura desde el celular", async () => {
+  // El cliente sube DOS capturas (imágenes distintas) antes de que caja confirme: la segunda sirve
+  // para probar que el mismo n.º de operación no se acepta dos veces.
+  async function subirCapturaCliente() {
     // Imagen distinta en cada corrida (US-102 marca como duplicada una imagen repetida).
     const imagen = await sharp(randomBytes(120 * 240 * 3), { raw: { width: 120, height: 240, channels: 3 } }).png().toBuffer();
     await page.reload();
@@ -58,36 +61,62 @@ test("US-166: caja verifica con IA la captura que subió el cliente y confirma �
     await page.getByLabel("Ya pagué → Subir captura").setInputFiles({ name: "captura.png", mimeType: "image/png", buffer: imagen });
     await page.getByRole("button", { name: "Enviar captura", exact: true }).click();
     await expect(page.getByText(/^Captura enviada\./)).toBeVisible();
+  }
+  await test.step("cliente: sube dos capturas desde el celular", async () => {
+    await subirCapturaCliente();
+    await subirCapturaCliente();
   });
 
   const caja = await pedido.staff("caja");
   await caja.setViewportSize({ width: 360, height: 800 });
   await caja.goto("/caja");
   const capturas = caja.getByRole("region", { name: "Capturas por verificar", exact: true });
-  await expect(capturas.getByRole("heading", { name: `Mesa ${MESA_NUMERO} · Yape`, exact: true })).toBeVisible();
+  const titulos = capturas.getByRole("heading", { name: `Mesa ${MESA_NUMERO} · Yape`, exact: true });
+  await expect(titulos).toHaveCount(2);
+  const primera = titulos.nth(0).locator("..");
+  let numeroOperacion = "";
 
   await test.step("«Verificar con IA» abre la captura del cliente en el recortador (recorte obligatorio)", async () => {
-    await capturas.getByRole("button", { name: "🔍 Verificar con IA", exact: true }).click();
-    await expect(capturas.getByTestId("zona-recorte").getByRole("img", { name: "Captura del Yape para recortar" })).toBeVisible({ timeout: 30_000 });
+    await primera.getByRole("button", { name: "🔍 Verificar con IA", exact: true }).click();
+    await expect(primera.getByTestId("zona-recorte").getByRole("img", { name: "Captura del Yape para recortar" })).toBeVisible({ timeout: 30_000 });
     // No se pide archivo: la imagen la trajo el servidor.
-    await expect(capturas.getByLabel(/^Captura del Yape \(PNG/)).toHaveCount(0);
-    await expect(capturas.getByRole("button", { name: "Verificar captura", exact: true })).toBeDisabled();
+    await expect(primera.getByLabel(/^Captura del Yape \(PNG/)).toHaveCount(0);
+    await expect(primera.getByRole("button", { name: "Verificar captura", exact: true })).toBeDisabled();
     await recortarConDedo(caja, [0.05, 0.2], [0.95, 0.7]);
-    await capturas.getByRole("button", { name: "Recortar", exact: true }).click();
-    await expect(capturas.getByRole("button", { name: "Verificar captura", exact: true })).toBeEnabled();
+    await primera.getByRole("button", { name: "Recortar", exact: true }).click();
+    await expect(primera.getByRole("button", { name: "Verificar captura", exact: true })).toBeEnabled();
   });
 
-  await test.step("la IA (simulada) dice «Coincide»; nada se confirma solo", async () => {
-    await capturas.getByRole("button", { name: "Verificar captura", exact: true }).click();
-    const veredicto = capturas.getByTestId("veredicto-yape");
+  await test.step("la IA (simulada) dice «Coincide» y propone el n.º; nada se confirma solo", async () => {
+    await primera.getByRole("button", { name: "Verificar captura", exact: true }).click();
+    const veredicto = primera.getByTestId("veredicto-yape");
     await expect(veredicto).toHaveAttribute("data-estado", "COINCIDE");
     await expect(veredicto).toContainText("pulsa «Llegó completo» solo si todo está bien");
+    const campo = primera.getByLabel("N.º de operación", { exact: true });
+    await expect(campo).toHaveValue(/^\d{8}$/);
+    numeroOperacion = await campo.inputValue();
     expect((await cuentaPropia(pedido)).status).toBe("PENDING");
   });
 
-  await test.step("caja confirma con su botón de siempre: «Llegó completo»", async () => {
-    await capturas.getByRole("button", { name: "Llegó completo", exact: true }).click();
+  await test.step("caja confirma con su botón de siempre («Llegó completo») y se guarda el n.º", async () => {
+    await primera.getByRole("button", { name: "Llegó completo", exact: true }).click();
     // Caja tiene 10 s para deshacer; luego se registra y el pago previo libera la cocina.
     await expect.poll(async () => (await cuentaPropia(pedido)).status, { timeout: 30_000 }).toBe("IN_PROGRESS");
+    const propio = await cuentaPropia(pedido);
+    const pagos = await pedido.admin.from("payments").select("reference").eq("table_session_id", propio.table_session_id!)
+      .eq("status", "CONFIRMED").eq("method", "YAPE");
+    expect(pagos.error).toBeNull();
+    expect(pagos.data!.map((f) => f.reference)).toContain(numeroOperacion);
+  });
+
+  await test.step("segundo intento con el mismo n.º → mensaje de n.º ya usado", async () => {
+    await expect(titulos).toHaveCount(1);
+    const segunda = titulos.nth(0).locator("..");
+    await segunda.getByLabel("N.º de operación", { exact: true }).fill(numeroOperacion);
+    await segunda.getByRole("button", { name: "Llegó completo", exact: true }).click();
+    await expect(segunda.getByText("Ese n.º de operación ya se usó en otro pago de este restaurante. Revisa la captura"))
+      .toBeVisible({ timeout: 30_000 });
+    // La segunda captura sigue pendiente (la limpieza la rechaza con «No llegó»).
+    await expect(titulos).toHaveCount(1);
   });
 });

@@ -17,6 +17,8 @@ function TarjetaCaptura({ captura, restauranteId, ahora, actualizar }: {
   const [otroMonto, setOtroMonto] = useState(false);
   const [rechazando, setRechazando] = useState(false);
   const [motivo, setMotivo] = useState("");
+  // US-166: la IA propone el n.º leído de la captura; la caja lo puede corregir.
+  const [numeroOperacion, setNumeroOperacion] = useState("");
   const [pendiente, setPendiente] = useState<{ vence: number; resultado: ResultadoCaptura } | null>(null);
   const [enviando, setEnviando] = useState(false);
   const cancelar = useRef<(() => void) | null>(null);
@@ -42,7 +44,8 @@ function TarjetaCaptura({ captura, restauranteId, ahora, actualizar }: {
     setPendiente({ resultado, vence: Date.now() + ESPERA_CONFIRMACION });
     cancelar.current = programarConfirmacion(() => {
       cancelar.current = null; setEnviando(true); setPendiente(null);
-      void verificarCapturaAction(restauranteId, captura.id, resultado, monto, resultado === "NOT_RECEIVED" ? motivo : null)
+      void verificarCapturaAction(restauranteId, captura.id, resultado, monto, resultado === "NOT_RECEIVED" ? motivo : null,
+        resultado === "NOT_RECEIVED" ? null : numeroOperacion)
         .then(r => { setMensaje(r.mensaje); if (r.ok) actualizar(); })
         .catch(() => setMensaje("No pudimos conectar. Actualiza antes de reintentar."))
         .finally(() => { bloqueado.current = false; setEnviando(false); });
@@ -65,7 +68,18 @@ function TarjetaCaptura({ captura, restauranteId, ahora, actualizar }: {
     {errorFoto && <p role="status">{errorFoto}</p>}
     {/* US-166: la IA lee el RECORTE de esta captura y compara; la caja decide con sus botones de abajo. */}
     <VerificadorYape objetivo={{ modo: "CAPTURA", capturaId: captura.id }} botonConfirmar="Llegó completo"
-      idTitulo={`verificar-ia-${captura.id}`} />
+      idTitulo={`verificar-ia-${captura.id}`}
+      alLeer={(lectura) => { if (lectura.numeroOperacion) setNumeroOperacion(lectura.numeroOperacion); }} />
+    <div>
+      <label className="block text-sm font-medium">
+        N.º de operación
+        <input className="mt-1 block min-h-11 w-full rounded border px-2" inputMode="numeric" autoComplete="off" maxLength={20}
+          value={numeroOperacion} onChange={e => setNumeroOperacion(e.target.value)} aria-describedby={`ayuda-operacion-${captura.id}`} />
+      </label>
+      <p id={`ayuda-operacion-${captura.id}`} className="text-xs">
+        Lo propone la IA desde la captura; corrígelo si no coincide. Se guarda al confirmar.
+      </p>
+    </div>
     <p className="text-sm font-semibold">Confirma con la notificación de tu Yape/Plin, no solo con esta foto.</p>
     {pendiente ? <div role="status" className="space-y-2">
       <p>{pendiente.resultado === "NOT_RECEIVED" ? "Registrando rechazo" : "Confirmando"} en {Math.max(0, Math.ceil((pendiente.vence - ahora) / 1000))} s</p>

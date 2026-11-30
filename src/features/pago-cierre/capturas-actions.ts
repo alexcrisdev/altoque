@@ -9,6 +9,7 @@ import { MAX_CAPTURA, motivoRechazoCaptura, type ResultadoCaptura } from "./capt
 import { validarImagenCaptura } from "./validar-imagen-captura";
 import { guardarCaptura, firmarCaptura, listarCapturas, limpiarCapturas, titularBilletera, totalBilleteraHoy, verificarCaptura } from "./capturas";
 import { programarAvisoPago } from "./aviso-n8n";
+import { MENSAJE_NUMERO_INVALIDO, normalizarNumeroOperacion } from "./numero-operacion";
 
 export async function subirCapturaAction(token: unknown, clavePedido: unknown, formulario: FormData) {
   try {
@@ -50,7 +51,9 @@ export async function fotoCapturaAction(restauranteId: string, id: string) {
   if (!esUuid(id)) return null;
   return firmarCaptura(restauranteId, id);
 }
-export async function verificarCapturaAction(restauranteId: string, id: string, resultado: ResultadoCaptura, monto: unknown, motivo: unknown = null) {
+export async function verificarCapturaAction(
+  restauranteId: string, id: string, resultado: ResultadoCaptura, monto: unknown, motivo: unknown = null, numeroOperacion: unknown = null,
+) {
   try {
     await accesoCapturas(restauranteId);
     if (!esUuid(id) || !["COMPLETE", "OTHER", "NOT_RECEIVED"].includes(resultado)) throw new Error("Datos no válidos.");
@@ -58,10 +61,13 @@ export async function verificarCapturaAction(restauranteId: string, id: string, 
     if (resultado === "OTHER" && (centimos === null || centimos <= 0)) throw new Error("Escribe el monto recibido.");
     const rechazo = resultado === "NOT_RECEIVED" ? motivoRechazoCaptura(motivo) : null;
     if (resultado === "NOT_RECEIVED" && !rechazo) throw new Error("Escribe un motivo de rechazo de 5 a 120 caracteres.");
+    // US-166: con «No llegó» no hace falta n.º.
+    const numero = resultado === "NOT_RECEIVED" ? null : normalizarNumeroOperacion(numeroOperacion);
+    if (numero === "INVALIDO") throw new Error(MENSAJE_NUMERO_INVALIDO);
     // RLS y el RPC vuelven a comprobar el restaurante real del comprobante.
     const disponibles = await listarCapturas(restauranteId);
     if (!disponibles.some(c => c.id === id)) throw new Error("La captura ya fue verificada o no pertenece a este restaurante.");
-    const pago = await verificarCaptura(id, resultado, centimos, rechazo);
+    const pago = await verificarCaptura(id, resultado, centimos, rechazo, numero);
     if (resultado !== "NOT_RECEIVED") programarAvisoPago(pago);
     revalidatePath("/caja", "layout");
     return { ok: true as const, mensaje: "Verificación registrada." };
