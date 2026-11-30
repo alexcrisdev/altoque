@@ -66,8 +66,11 @@ before insert or update of reference, status on public.payments
 for each row when (new.method = 'YAPE' and new.reference is not null)
 execute function private.us166_operacion_unica();
 
--- Nueva firma de verificar_pago_captura (US-102) con el n.º de operación opcional al final.
--- Se borra la vieja en la misma migración para que no queden dos versiones.
+-- Nueva firma de verificar_pago_captura con el n.º de operación opcional al final.
+-- Parte de la versión de US-106 (20261125045434_us106_segregar_roles_por_panel); US-166 amplía a
+-- OWNER y ADMIN, igual que verificar_pago (US-105), porque el admin verifica en Cuentas.
+-- Fuera de eso y del n.º de operación, el cuerpo es el mismo de US-106.
+-- Se borra la firma vieja en la misma migración para que no queden dos versiones.
 drop function public.verificar_pago_captura(uuid, text, numeric, text);
 
 create function public.verificar_pago_captura(
@@ -85,7 +88,7 @@ declare
 begin
   select * into v_c from public.payment_proofs where id = p_captura_id;
   if not found then raise exception 'PROOF_NOT_FOUND'; end if;
-  if auth.uid() is null or not private.has_role(v_c.restaurant_id,array['CASHIER','OWNER','ADMIN']) then
+  if auth.uid() is null or not private.has_role(v_c.restaurant_id, array['CASHIER', 'OWNER', 'ADMIN']) then
     raise exception 'FORBIDDEN' using errcode = '42501';
   end if;
   if p_resultado is null or p_resultado not in ('COMPLETE','OTHER','NOT_RECEIVED') then raise exception 'INVALID_PAYMENT'; end if;

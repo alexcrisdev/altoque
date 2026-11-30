@@ -13,6 +13,9 @@ const POLLERIA = "10000000-0000-0000-0000-000000000002";
 
 type Restaurante = { id: string; sucursal: string; producto: string; stock: StockPrueba; original: { wallet_holder_name: string | null } };
 let admin: SupabaseClient, caja: SupabaseClient, dueno2: SupabaseClient, mesero: SupabaseClient, anon: SupabaseClient;
+let dueno: SupabaseClient, adminDemo: SupabaseClient, adminPolleria: SupabaseClient;
+// ADMIN temporal de la Pollería (el seed no trae uno): se crea y se borra en esta prueba.
+let adminPolleriaId: string | undefined;
 let usuarioCaja: string;
 const restaurantes = new Map<string, Restaurante>();
 const cuentas: { sesion: string; pedido: string; mesa: string; qr: string }[] = [];
@@ -88,6 +91,19 @@ describe.skipIf(!local)("US-166: n.º de operación único por restaurante (solo
     caja = await iniciar("caja@demo.altoque.pe");
     dueno2 = await iniciar("dueno@polleria.demo");
     mesero = await iniciar("mesero@demo.altoque.pe");
+    dueno = await iniciar("dueno@demo.altoque.pe"); // OWNER de la Cevichería
+    adminDemo = await iniciar("admin@demo.altoque.pe"); // ADMIN de la Cevichería
+
+    const correo = `us166-admin-${crypto.randomUUID()}@prueba.local`;
+    const creado = await admin.auth.admin.createUser({ email: correo, password: password!, email_confirm: true });
+    if (creado.error || !creado.data.user) throw creado.error ?? new Error("No se creó el ADMIN temporal.");
+    adminPolleriaId = creado.data.user.id;
+    const perfil = await admin.from("users").upsert({ id: adminPolleriaId, full_name: "Admin temporal US-166" });
+    if (perfil.error) throw perfil.error;
+    const rol = exigir(await admin.from("roles").select("id").eq("code", "ADMIN").single<{ id: number }>()).id;
+    const membresia = await admin.from("staff_memberships").insert({ user_id: adminPolleriaId, restaurant_id: POLLERIA, role_id: rol, active: true });
+    if (membresia.error) throw membresia.error;
+    adminPolleria = await iniciar(correo);
     usuarioCaja = (await caja.auth.getUser()).data.user!.id;
     await prepararRestaurante(CEVICHERIA);
     await prepararRestaurante(POLLERIA);
@@ -116,7 +132,13 @@ describe.skipIf(!local)("US-166: n.º de operación único por restaurante (solo
       }
     } finally {
       for (const r of restaurantes.values()) await r.stock.restaurar().catch((error) => errores.push(String(error)));
-      await Promise.all([caja, dueno2, mesero].filter(Boolean).map((c) => c.auth.signOut({ scope: "local" })));
+      await Promise.all([caja, dueno2, mesero, dueno, adminDemo, adminPolleria].filter(Boolean).map((c) => c.auth.signOut({ scope: "local" })));
+      if (adminPolleriaId) {
+        revisar(await admin.from("staff_memberships").delete().eq("user_id", adminPolleriaId));
+        revisar(await admin.from("users").delete().eq("id", adminPolleriaId));
+        const borrado = await admin.auth.admin.deleteUser(adminPolleriaId);
+        if (borrado.error) errores.push(borrado.error.message);
+      }
     }
     if (errores.length) throw new Error(errores.join("\n"));
   }, 60_000);
@@ -169,6 +191,22 @@ describe.skipIf(!local)("US-166: n.º de operación único por restaurante (solo
     const mal = await capturaEn(CEVICHERIA);
     expect((await verificar(caja, mal.id, "COMPLETE", "12AB34")).error?.message).toBe("INVALID_OPERATION_NUMBER");
     expect((await verificar(caja, mal.id, "COMPLETE", "1234567890123")).error?.message).toBe("INVALID_OPERATION_NUMBER");
+  }, 60_000);
+
+  // US-166 amplía la función de US-106 (solo CASHIER) a OWNER y ADMIN, igual que verificar_pago (US-105).
+  it("OWNER y ADMIN del mismo restaurante sí pueden confirmar una captura", async () => {
+    const delDueno = await capturaEn(CEVICHERIA);
+    expect((await verificar(dueno, delDueno.id, "COMPLETE", numero())).error).toBeNull();
+    expect((await referenciaDe(delDueno.cuenta.sesion)).status).toBe("CONFIRMED");
+    const delAdmin = await capturaEn(CEVICHERIA);
+    expect((await verificar(adminDemo, delAdmin.id, "COMPLETE", numero())).error).toBeNull();
+    expect((await referenciaDe(delAdmin.cuenta.sesion)).status).toBe("CONFIRMED");
+  }, 60_000);
+
+  it("ADMIN de otro restaurante no puede confirmar la captura", async () => {
+    const captura = await capturaEn(CEVICHERIA);
+    expect((await verificar(adminPolleria, captura.id, "COMPLETE", numero())).error?.message).toBe("FORBIDDEN");
+    expect(await referenciaDe(captura.cuenta.sesion)).toEqual({ reference: null, status: "PENDING" });
   }, 60_000);
 
   it("CASHIER puede llamar a la función; el mesero, el dueño de otro restaurante y anon no", async () => {
