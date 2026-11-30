@@ -16,6 +16,7 @@ type FilaPedidoRealtime = FilaAlergia & {
   modality: Modalidad;
   dining_table_id: string | null;
   customer_name: string | null;
+  lines_updated_at?: string | null;
 };
 
 export type EstadoCanalPedidos = "SUBSCRIBED" | "CHANNEL_ERROR" | "TIMED_OUT" | "CLOSED";
@@ -48,6 +49,7 @@ export function suscribirPedidosRestaurante(
         mesaNumero: fila.dining_table_id ? obtenerNumeroMesa(fila.dining_table_id) : null,
         nombreCliente: fila.customer_name,
         asistido: false,
+        ...(fila.lines_updated_at ? { lineasActualizadasEn: fila.lines_updated_at } : {}),
       });
     })
     .subscribe((estado) => {

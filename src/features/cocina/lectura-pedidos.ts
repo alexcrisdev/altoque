@@ -25,7 +25,7 @@ export function sugerenciasAgruparPedidos(pedidos: readonly PedidoCocina[]) {
     for (const item of pedido.items) {
       // Una observación puede cambiar la preparación. La tarjeta sigue mostrando
       // estos platos, pero la sugerencia no los mezcla con las porciones normales.
-      if (item.observacion?.trim()) continue;
+      if (item.observacion?.trim() || (item.estado && item.estado !== "PENDING")) continue;
       const clave = item.productoId ?? item.nombre;
       const anterior = grupos.get(clave);
       if (anterior) anterior.cantidad += item.cantidad;

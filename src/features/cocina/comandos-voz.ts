@@ -6,6 +6,7 @@ export const AYUDA_COMANDO_COCINA = "Escribe «Mesa 4 listo» o marca el pedido 
 
 type Referencia = Pick<PedidoCocina, "id" | "numero" | "mesaNumero" | "estado">;
 export type ResultadoVoz = { ids: string[]; mensaje?: string };
+export type CandidatoLineaVoz = { pedidoId: string; lineaId: string };
 
 const numeros = [
   "", "uno", "dos", "tres", "cuatro", "cinco", "seis", "siete", "ocho", "nueve", "diez",
@@ -40,6 +41,20 @@ export function interpretarComando(frase: string, pedidos: readonly Referencia[]
   const ids = pedidos.filter((pedido) => pedido.estado === "IN_PROGRESS" &&
     (directo[1] === "mesa" ? pedido.mesaNumero : pedido.numero) === numero).map((pedido) => pedido.id);
   return { ids, mensaje: ids.length ? undefined : "Ese pedido ya no está en preparación o no figura en el tablero." };
+}
+
+export function interpretarLineaPorVoz(frase: string, pedidos: readonly PedidoCocina[]): CandidatoLineaVoz[] | null {
+  if (interpretarComando(frase, pedidos) !== "ambiguo") return null;
+  const partes = /^(?:la )?mesa (\w+) (.+?) (?:ya )?(?:esta )?list[oa]$/.exec(normalizar(frase));
+  if (!partes) return null;
+  const mesa = numeroDicho(partes[1]);
+  const plato = partes[2].replace(/^(?:el|la) /, "");
+  return pedidos.filter((p) => p.porLineas && p.estado === "IN_PROGRESS" && p.mesaNumero === mesa)
+    .flatMap((pedido) => pedido.items.flatMap((item) => {
+      const nombre = normalizar(item.nombre);
+      return item.id && item.estado === "PENDING" && (nombre === plato || nombre.startsWith(plato + " "))
+        ? [{ pedidoId: pedido.id, lineaId: item.id }] : [];
+    }));
 }
 
 export function prepararConsultaVoz(frase: string, pedidos: readonly PedidoCocina[]) {

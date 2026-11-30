@@ -1,4 +1,4 @@
--- US-164: estados por línea. Requiere 20261129205000_us165_preparacion_cocina.sql.
+-- US-164: estados por línea. Requiere 20261130150000_us165_preparacion_cocina.sql.
 -- Este archivo se entrega para revisión. No se ha ejecutado.
 begin;
 
@@ -6,6 +6,12 @@ alter table public.order_items
   add column status text not null default 'PENDING',
   add column ready_at timestamptz,
   add column delivered_at timestamptz;
+
+alter table public.orders add column lines_updated_at timestamptz;
+
+-- US-062 protege el consumo de cuentas cerradas. Durante el backfill
+-- solo se anotan estados y fechas históricos, sin tocar cantidades ni pagos.
+alter table public.order_items disable trigger order_items_impedir_cuenta_cerrada;
 
 -- Las cuentas que ya estaban listas o entregadas conservan su estado. Se
 -- recuperan las fechas del historial cuando el pedido ya limpió ready_at.
@@ -34,6 +40,8 @@ set status = 'READY', ready_at = o.created_at
 from public.orders o
 where i.order_id = o.id and not i.requires_preparation
   and o.status in ('PENDING', 'ACCEPTED', 'IN_PROGRESS');
+
+alter table public.order_items enable trigger order_items_impedir_cuenta_cerrada;
 
 alter table public.order_items
   add constraint order_items_us164_estado_y_fechas check (
@@ -97,6 +105,12 @@ create function private.us164_reflejar_estado_pedido()
 returns trigger language plpgsql security definer set search_path = '' as $$
 declare v_ahora timestamptz := clock_timestamp();
 begin
+  -- En mostrador, cobrar y cerrar puede ocurrir antes de entregar. Se conserva
+  -- el cambio del pedido entero sin escribir líneas de una cuenta cerrada.
+  if new.modality = 'TAKEAWAY' and exists (
+    select 1 from public.account_closures where order_id = new.id
+  ) then return new; end if;
+
   if new.status = 'READY' then
     update public.order_items set status = 'READY', ready_at = coalesce(new.ready_at, v_ahora)
       where order_id = new.id and status = 'PENDING';
@@ -161,7 +175,7 @@ begin
   ) or (p_estado <> 'DELIVERED' and not v_linea.requires_preparation) then
     raise exception 'INVALID_TRANSITION' using errcode = '22023';
   end if;
-  if p_estado = 'DELIVERED' and not exists (
+  if p_estado = 'DELIVERED' and v_pedido.source = 'QR' and not exists (
     select 1 from public.order_items i where i.order_id = v_pedido.id and i.requires_preparation
   ) and not private.us105_pedido_pagado(v_pedido.id) then
     raise exception 'ORDER_AWAITS_PAYMENT' using errcode = '22023';
@@ -186,13 +200,17 @@ begin
 
   if v_siguiente <> v_pedido.status then
     update public.orders
-      set status = v_siguiente, ready_at = case when v_siguiente = 'READY' then v_ahora end
+      set status = v_siguiente, ready_at = case when v_siguiente = 'READY' then v_ahora end,
+        lines_updated_at = v_ahora
       where id = v_pedido.id;
     insert into public.order_status_history (
       order_id, restaurant_id, from_status, to_status, changed_by, reason, created_at
     ) values (
       v_pedido.id, v_pedido.restaurant_id, v_pedido.status, v_siguiente, v_usuario, 'US-164: estado por líneas', v_ahora
     );
+  else
+    -- Realtime publica orders. Avisar incluso si el estado del pedido sigue igual.
+    update public.orders set lines_updated_at = v_ahora where id = v_pedido.id;
   end if;
   return v_siguiente;
 end;

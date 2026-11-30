@@ -1,6 +1,7 @@
 import type { PedidoCocina } from "../../src/features/cocina/tipos";
 import { pedidosSugeridos, prepararConsultaVoz, simularComando } from "../../src/features/cocina/comandos-voz";
 import { filtrarLineasDeCocina } from "../../src/features/cocina/kds-logica";
+import { estadoDelPedidoPorLineas } from "../../src/features/pedidos/lineas-pedido";
 
 type PedidoSimulado = Omit<PedidoCocina, "items"> & {
   items: (PedidoCocina["items"][number] & { requires_preparation?: boolean })[];
@@ -34,6 +35,15 @@ export async function cambiarEstadoKds(id: string, deshacer = false) {
   const pedido = window.kds.pedidos.find((p) => p.id === id)!;
   pedido.estado = deshacer ? "IN_PROGRESS" : "READY";
   pedido.listoEn = deshacer ? null : new Date().toISOString();
+  return { ok: true as const };
+}
+
+export async function cambiarEstadoLineaKds(pedidoId: string, lineaId: string, deshacer: boolean) {
+  const pedido = window.kds.pedidos.find((p) => p.id === pedidoId)!;
+  const linea = pedido.items.find((item) => item.id === lineaId)!;
+  linea.estado = deshacer ? "PENDING" : "READY";
+  linea.listaEn = deshacer ? null : new Date().toISOString();
+  pedido.estado = estadoDelPedidoPorLineas(pedido.items.map((item) => item.estado ?? "PENDING"));
   return { ok: true as const };
 }
 

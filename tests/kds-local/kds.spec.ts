@@ -3,6 +3,71 @@ import type {} from "./acciones";
 
 const activarAudio = "Toca aquí para activar la lectura y el sonido";
 
+test("mejoras de cocina · se puede marcar y deshacer la preparación por plato", async ({ page }) => {
+  function prepararPedidoPorPlatos() {
+    const pedido = window.kds.pedidos[0];
+    pedido.porLineas = true;
+    pedido.items = [
+      { id: "ceviche", nombre: "Ceviche de prueba", cantidad: 1, observacion: null, estado: "PENDING" },
+      { id: "lomo", nombre: "Lomo de prueba", cantidad: 1, observacion: null, estado: "PENDING" },
+    ];
+    window.dispatchEvent(new Event("online"));
+  }
+  await page.goto("/tests/kds-local/index.html");
+  await page.getByRole("button", { name: activarAudio }).click();
+  await page.evaluate(prepararPedidoPorPlatos);
+  const listo = page.getByRole("button", { name: "Marcar listo Ceviche de prueba" });
+  await expect(listo).toBeVisible();
+  const voz = page.getByRole("region", { name: "Cocina por voz" });
+  await voz.getByLabel("Comando de cocina").fill("Mesa 3, ceviche listo");
+  await voz.getByRole("button", { name: "Buscar pedido" }).click();
+  await voz.getByRole("button", { name: /¿Marcar listo Ceviche de prueba/ }).click();
+  const deshacer = page.getByRole("button", { name: "Deshacer Ceviche de prueba" });
+  await expect(deshacer).toBeVisible();
+  await expect(page.getByRole("button", { name: "Marcar listo Lomo de prueba" })).toBeVisible();
+  if (process.env.KDS_CAPTURAR_MEJORAS === "1") {
+    const enfocarTarjeta = () => deshacer.evaluate((boton) => boton.closest("article")?.scrollIntoView({ block: "start" }));
+    await enfocarTarjeta();
+    await page.screenshot({ path: "docs/pruebas/evidencias/us164-platos-escritorio.png" });
+    await page.setViewportSize({ width: 360, height: 800 });
+    await enfocarTarjeta();
+    await page.screenshot({ path: "docs/pruebas/evidencias/us164-platos-360px.png" });
+  }
+  await deshacer.click();
+  await expect(listo).toBeVisible();
+  if (process.env.KDS_CAPTURAR_MEJORAS === "1") {
+    await page.setViewportSize({ width: 1366, height: 768 });
+    await page.goto("/tests/kds-local/index.html?modo=tv");
+    await page.getByRole("button", { name: activarAudio }).click();
+    await page.evaluate(prepararPedidoPorPlatos);
+    const ceviche = page.getByText("1 × Ceviche de prueba", { exact: true });
+    await expect(ceviche).toBeVisible();
+    await ceviche.evaluate((plato) => plato.closest("article")?.scrollIntoView({ block: "start" }));
+    await page.screenshot({ path: "docs/pruebas/evidencias/us164-platos-tv.png" });
+  }
+});
+
+test("mejoras de cocina · para llevar conserva una sola acción para el pedido", async ({ page }) => {
+  await page.goto("/tests/kds-local/index.html");
+  await page.getByRole("button", { name: activarAudio }).click();
+  await page.evaluate(() => {
+    const pedido = window.kds.pedidos.find((p) => p.numero === 10)!;
+    pedido.modalidad = "TAKEAWAY";
+    pedido.mesaNumero = null;
+    pedido.items = [
+      { id: "para-llevar-ceviche", nombre: "Ceviche para llevar", cantidad: 1, observacion: null, estado: "PENDING" },
+      { id: "para-llevar-lomo", nombre: "Lomo para llevar", cantidad: 1, observacion: null, estado: "PENDING" },
+    ];
+    window.dispatchEvent(new Event("online"));
+  });
+  const pedido = page.getByRole("button", { name: "Marcar listo el pedido N.º 10", exact: true });
+  await expect(pedido).toContainText("Ceviche para llevar");
+  await expect(pedido).toContainText("Lomo para llevar");
+  await expect(page.getByRole("button", { name: "Marcar listo Ceviche para llevar" })).toHaveCount(0);
+  await pedido.click();
+  await expect(page.getByRole("region", { name: "Listos" })).toContainText("Lomo para llevar");
+});
+
 test("mejoras de cocina · el KDS excluye bebidas envasadas", async ({ page }) => {
   function prepararPedidoMixto() {
     const bebida = { nombre: "Inca Kola 500 ml", cantidad: 2, observacion: null, requires_preparation: false };

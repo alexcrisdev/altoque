@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Boton } from "../../components/ui";
-import { AYUDA_COMANDO_COCINA, interpretarComando, MAX_FRASE_COCINA, type ResultadoVoz } from "./comandos-voz";
+import { AYUDA_COMANDO_COCINA, interpretarComando, interpretarLineaPorVoz, MAX_FRASE_COCINA, type ResultadoVoz, type CandidatoLineaVoz } from "./comandos-voz";
 import { destinoCocina } from "./lectura-pedidos";
 import type { PedidoCocina } from "./tipos";
 
@@ -31,14 +31,21 @@ function etiquetaPedido(pedido: PedidoCocina) {
 export function ComandoVozKds({ pedidos, guardando, confirmar }: {
   pedidos: PedidoCocina[];
   guardando: boolean;
-  confirmar: (pedido: PedidoCocina) => void;
+  confirmar: (pedido: PedidoCocina, lineaId?: string) => void;
 }) {
   const [frase, setFrase] = useState("");
   const [escuchando, setEscuchando] = useState(false);
   const [buscando, setBuscando] = useState(false);
   const [resultado, setResultado] = useState<ResultadoVoz>({ ids: [] });
+  const [lineas, setLineas] = useState<CandidatoLineaVoz[]>([]);
   const reconocimiento = useRef<Reconocimiento | null>(null);
   const solicitud = useRef(0);
+  useEffect(() => {
+    const documento = document as Document & { featurePolicy?: { allowsFeature: (nombre: string) => boolean } };
+    if (!obtenerReconocimiento() || documento.featurePolicy?.allowsFeature("microphone") !== false) return;
+    const [entrada] = performance.getEntriesByType("navigation");
+    if (entrada && new URL(entrada.name).pathname !== window.location.pathname) window.location.reload();
+  }, []);
   useEffect(() => () => {
     solicitud.current++;
     const actual = reconocimiento.current;
@@ -52,17 +59,33 @@ export function ComandoVozKds({ pedidos, guardando, confirmar }: {
   const candidatos = pedidos.filter((p) => resultado.ids.includes(p.id));
   // Si una opción desaparece por una actualización, aún se debe elegir explícitamente.
   const pedido = resultado.ids.length === 1 ? candidatos[0] : undefined;
+  const platos = lineas.flatMap(({ pedidoId, lineaId }) => {
+    const orden = pedidos.find((p) => p.id === pedidoId);
+    const item = orden?.items.find((i) => i.id === lineaId && i.estado === "PENDING");
+    return orden && item ? [{ orden, lineaId, nombre: item.nombre }] : [];
+  });
+  function limpiarResultado() {
+    setResultado({ ids: [] });
+    setLineas([]);
+  }
 
   async function buscar(texto: string) {
     const version = ++solicitud.current;
+    setLineas([]);
     const local = interpretarComando(texto, pedidos);
     if (local !== "ambiguo") {
       setBuscando(false);
       setResultado(local);
       return;
     }
+    const platos = interpretarLineaPorVoz(texto, pedidos);
+    if (platos) {
+      setResultado({ ids: [], mensaje: platos.length ? undefined : "Ese plato ya está listo o no figura en esa mesa." });
+      setLineas(platos);
+      return;
+    }
     setBuscando(true);
-    setResultado({ ids: [] });
+    limpiarResultado();
     try {
       const { sugerirPedidoPorVoz } = await import("./voz-kds-actions");
       const sugerencia = await sugerirPedidoPorVoz(texto);
@@ -78,7 +101,7 @@ export function ComandoVozKds({ pedidos, guardando, confirmar }: {
     if (reconocimiento.current) return;
     const API = obtenerReconocimiento();
     const aviso = { ids: [], mensaje: "No pudimos usar el micrófono. Escribe el comando en el campo de texto." };
-    setResultado({ ids: [] });
+    limpiarResultado();
     if (!API) {
       setResultado(aviso);
       return;
@@ -120,7 +143,7 @@ export function ComandoVozKds({ pedidos, guardando, confirmar }: {
       <label className="block min-w-0">
         <span className="block font-semibold">Comando de cocina</span>
         <input value={frase} maxLength={MAX_FRASE_COCINA} placeholder="Mesa 4 listo"
-          onChange={(evento) => { setFrase(evento.target.value); setResultado({ ids: [] }); }}
+          onChange={(evento) => { setFrase(evento.target.value); limpiarResultado(); }}
           disabled={buscando || escuchando || guardando}
           className="w-full rounded-lg border border-borde bg-superficie px-3 py-2 text-texto" />
       </label>
@@ -131,6 +154,19 @@ export function ComandoVozKds({ pedidos, guardando, confirmar }: {
     <p role="status">
       {buscando ? "Buscando el pedido…" : resultado.mensaje ?? (resultado.ids.length && !candidatos.length ? "El pedido ya no está en preparación." : "")}
     </p>
+    {platos.length > 0 && <section aria-label="Confirmación del plato" className="space-y-3 rounded-xl border-2 border-borde p-4">
+      {lineas.length > 1 && <p className="font-bold">¿Cuál de estos platos quieres marcar listo?</p>}
+      {platos.map(({ orden, lineaId, nombre }) => <Boton key={lineaId} type="button" tamano="propio" esquina="lg"
+        className="min-h-14 w-full px-4 py-3 text-xl font-bold" disabled={guardando} onClick={() => {
+          if (lineas.length > 1) { setLineas([{ pedidoId: orden.id, lineaId }]); return; }
+          limpiarResultado();
+          setFrase("");
+          confirmar(orden, lineaId);
+        }}>
+        {lineas.length > 1 ? `Elegir ${nombre} del ${etiquetaPedido(orden)}` : `¿Marcar listo ${nombre} del ${etiquetaPedido(orden)}?`}
+      </Boton>)}
+      <Boton type="button" variante="contorno" esquina="lg" onClick={limpiarResultado}>Cancelar</Boton>
+    </section>}
     {!!candidatos.length && <section aria-label="Confirmación del comando" className="space-y-3 rounded-xl border-2 border-borde p-4">
       {pedido ? <Boton type="button" tamano="propio" esquina="lg" className="min-h-14 w-full px-4 py-3 text-xl font-bold"
         disabled={guardando} onClick={() => { setResultado({ ids: [] }); setFrase(""); confirmar(pedido); }}>

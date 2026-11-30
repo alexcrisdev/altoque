@@ -66,7 +66,10 @@ export function resumenPreparacion(pedidos: PedidoCocina[]) {
   const cantidades = new Map<string, number>();
   for (const pedido of pedidos) {
     if (pedido.estado !== "IN_PROGRESS") continue;
-    for (const item of pedido.items) cantidades.set(item.nombre, (cantidades.get(item.nombre) ?? 0) + item.cantidad);
+    for (const item of pedido.items) {
+      if (item.estado && item.estado !== "PENDING") continue;
+      cantidades.set(item.nombre, (cantidades.get(item.nombre) ?? 0) + item.cantidad);
+    }
   }
   return [...cantidades].map(([nombre, cantidad]) => ({ nombre, cantidad }));
 }
