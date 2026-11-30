@@ -10,7 +10,10 @@ import { pathToFileURL } from "node:url";
 
 export const CARPETA_MANUAL = "docs/manual";
 const MAX_CARACTERES = 1000;
-const POR_LOTE = 20;
+// Lotes chicos: la función embeber se quedaba sin recursos (HTTP 546) con lotes grandes.
+export const POR_LOTE = 2;
+export const ESPERA_REINTENTO_MS = 2000;
+const dormir = (ms) => new Promise((listo) => setTimeout(listo, ms));
 
 const slug = (texto) => texto.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "")
   .replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
@@ -48,6 +51,28 @@ async function llamar(url, opciones, que) {
   return respuesta.json();
 }
 
+/**
+ * Pide los vectores a la función embeber. Si responde 546 (se quedó sin recursos un momento), espera
+ * 2 s y reintenta UNA vez. `pedir` y `esperar` se pueden cambiar en las pruebas.
+ */
+export async function embeber(url, secreto, textos, { pedir = fetch, esperar = dormir } = {}) {
+  const intento = () => pedir(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "x-altoque-secreto": secreto },
+    body: JSON.stringify({ textos }),
+    signal: AbortSignal.timeout(20_000),
+  });
+  let respuesta = await intento();
+  if (respuesta.status === 546) {
+    await esperar(ESPERA_REINTENTO_MS);
+    respuesta = await intento();
+  }
+  if (!respuesta.ok) throw new Error(`La función embeber respondió HTTP ${respuesta.status}.`);
+  const { vectores } = await respuesta.json();
+  if (!Array.isArray(vectores) || vectores.length !== textos.length) throw new Error("La función embeber devolvió vectores inválidos.");
+  return vectores;
+}
+
 async function main() {
   const soloContar = process.argv.includes("--dry-run");
   const secciones = leerManual();
@@ -70,12 +95,7 @@ async function main() {
   let guardados = 0;
   for (let i = 0; i < secciones.length; i += POR_LOTE) {
     const lote = secciones.slice(i, i + POR_LOTE);
-    const { vectores } = await llamar(`${base}/functions/v1/embeber`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "x-altoque-secreto": secreto },
-      body: JSON.stringify({ textos: lote.map((s) => s.contenido) }),
-    }, "La función embeber");
-    if (!Array.isArray(vectores) || vectores.length !== lote.length) throw new Error("La función embeber devolvió vectores inválidos.");
+    const vectores = await embeber(`${base}/functions/v1/embeber`, secreto, lote.map((s) => s.contenido));
     guardados += await llamar(`${base}/rest/v1/rpc/guardar_fragmentos_ia`, {
       method: "POST",
       headers: rest,
