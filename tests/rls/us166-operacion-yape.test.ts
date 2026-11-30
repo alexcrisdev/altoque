@@ -1,4 +1,3 @@
-import { StockPrueba } from "../soporte/stock-prueba";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
@@ -11,7 +10,9 @@ const local = (() => { try { return !!url && ["localhost", "127.0.0.1"].includes
 const CEVICHERIA = "10000000-0000-0000-0000-000000000001";
 const POLLERIA = "10000000-0000-0000-0000-000000000002";
 
-type Restaurante = { id: string; sucursal: string; producto: string; stock: StockPrueba; original: { wallet_holder_name: string | null } };
+// Sin StockPrueba: un producto sin fila de stock del día se vende sin límite (y StockPrueba inicia
+// sesión como ADMIN de la Cevichería, lo que fallaría en la Pollería).
+type Restaurante = { id: string; sucursal: string; producto: string; original: { wallet_holder_name: string | null } };
 let admin: SupabaseClient, caja: SupabaseClient, dueno2: SupabaseClient, mesero: SupabaseClient, anon: SupabaseClient;
 let dueno: SupabaseClient, adminDemo: SupabaseClient, adminPolleria: SupabaseClient;
 // ADMIN temporal de la Pollería (el seed no trae uno): se crea y se borra en esta prueba.
@@ -35,9 +36,7 @@ async function prepararRestaurante(id: string) {
   const sucursal = exigir(await admin.from("branches").insert({ restaurant_id: id, name: `US-166 ${crypto.randomUUID()}`, active: true }).select("id").single<{ id: string }>()).id;
   const categoria = exigir(await admin.from("categories").select("id").eq("restaurant_id", id).limit(1).single<{ id: string }>()).id;
   const producto = exigir(await admin.from("products").insert({ restaurant_id: id, category_id: categoria, name: `US-166 ${crypto.randomUUID()}`, price: 10, active: true, available: true }).select("id").single<{ id: string }>()).id;
-  const stock = new StockPrueba(id);
-  await stock.preparar(producto, 100, { limitar: true });
-  restaurantes.set(id, { id, sucursal, producto, stock, original });
+  restaurantes.set(id, { id, sucursal, producto, original });
 }
 
 async function crearCuenta(restaurante: string) {
@@ -131,7 +130,6 @@ describe.skipIf(!local)("US-166: n.º de operación único por restaurante (solo
         revisar(await admin.from("restaurants").update(r.original).eq("id", r.id));
       }
     } finally {
-      for (const r of restaurantes.values()) await r.stock.restaurar().catch((error) => errores.push(String(error)));
       await Promise.all([caja, dueno2, mesero, dueno, adminDemo, adminPolleria].filter(Boolean).map((c) => c.auth.signOut({ scope: "local" })));
       if (adminPolleriaId) {
         revisar(await admin.from("staff_memberships").delete().eq("user_id", adminPolleriaId));
@@ -170,6 +168,15 @@ describe.skipIf(!local)("US-166: n.º de operación único por restaurante (solo
     const enPolleria = await capturaEn(POLLERIA);
     expect((await verificar(dueno2, enPolleria.id, "COMPLETE", n)).error).toBeNull();
     expect((await referenciaDe(enPolleria.cuenta.sesion)).reference).toBe(n);
+  }, 60_000);
+
+  it("el cliente de servicio guarda directo un Yape con referencia sin error (el índice usa una función con permiso)", async () => {
+    const cuenta = await crearCuenta(CEVICHERIA);
+    const insertado = await admin.from("payments").insert({
+      restaurant_id: CEVICHERIA, table_session_id: cuenta.sesion, method: "YAPE", status: "PENDING", amount: 1,
+      reference: numero(), idempotency_key: crypto.randomUUID(), created_by: usuarioCaja,
+    });
+    expect(insertado.error).toBeNull();
   }, 60_000);
 
   it("un pago FAILED con ese n.º no bloquea", async () => {

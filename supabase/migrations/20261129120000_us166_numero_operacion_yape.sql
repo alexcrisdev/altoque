@@ -7,11 +7,16 @@
 begin;
 
 -- Referencia normalizada para comparar: sin espacios ni guiones, en mayúsculas.
-create function private.us166_referencia_normalizada(p_referencia text)
+-- Va en public (no en private) porque la usa el índice payments_us166_yape_referencia_idx, y Postgres
+-- calcula la expresión del índice con los permisos de QUIEN GUARDA el pago (authenticated vía RLS o
+-- service_role): necesitan usar el esquema y ejecutar la función. Es pura: solo limpia texto, no lee
+-- tablas ni datos de nadie. Mismo criterio de permisos que las demás: nada para anon.
+create function public.us166_referencia_normalizada(p_referencia text)
 returns text language sql immutable set search_path = '' as $$
   select nullif(upper(regexp_replace(coalesce(p_referencia, ''), '[[:space:]-]', '', 'g')), '');
 $$;
-revoke all on function private.us166_referencia_normalizada(text) from public, anon, authenticated;
+revoke all on function public.us166_referencia_normalizada(text) from public, anon;
+grant execute on function public.us166_referencia_normalizada(text) to authenticated, service_role;
 
 -- N.º de operación de una captura: solo dígitos (se quitan espacios y guiones), de 6 a 12.
 -- (payments ya rechaza 13 o más dígitos seguidos para no guardar tarjetas; ese check no cambia.)
@@ -29,18 +34,18 @@ revoke all on function private.us166_numero_operacion(text) from public, anon, a
 
 -- Búsqueda rápida de la misma referencia en el restaurante (solo Yape con referencia).
 create index payments_us166_yape_referencia_idx on public.payments
-  (restaurant_id, private.us166_referencia_normalizada(reference))
+  (restaurant_id, public.us166_referencia_normalizada(reference))
   where method = 'YAPE' and reference is not null;
 
 create function private.us166_operacion_unica() returns trigger
 language plpgsql security definer set search_path = '' as $$
 declare
-  v_ref text := private.us166_referencia_normalizada(new.reference);
+  v_ref text := public.us166_referencia_normalizada(new.reference);
 begin
   -- Un pago rechazado no bloquea ni se bloquea.
   if v_ref is null or new.status = 'FAILED' then return new; end if;
   -- Solo cambios nuevos: una fila que no cambia de referencia y ya estaba vigente no se vuelve a revisar.
-  if tg_op = 'UPDATE' and private.us166_referencia_normalizada(old.reference) is not distinct from v_ref
+  if tg_op = 'UPDATE' and public.us166_referencia_normalizada(old.reference) is not distinct from v_ref
      and old.status <> 'FAILED' then
     return new;
   end if;
@@ -53,7 +58,7 @@ begin
       and p.reference is not null
       and p.status <> 'FAILED'
       and p.id <> new.id
-      and private.us166_referencia_normalizada(p.reference) = v_ref
+      and public.us166_referencia_normalizada(p.reference) = v_ref
   ) then
     raise exception 'OPERACION_DUPLICADA' using errcode = '23505';
   end if;
@@ -117,7 +122,7 @@ begin
       perform pg_advisory_xact_lock(hashtextextended(v_c.restaurant_id::text || '|' || v_numero, 166));
       if exists (select 1 from public.payments p where p.restaurant_id = v_c.restaurant_id and p.method = 'YAPE'
         and p.reference is not null and p.status <> 'FAILED' and p.id <> v_pago.id
-        and private.us166_referencia_normalizada(p.reference) = v_numero) then
+        and public.us166_referencia_normalizada(p.reference) = v_numero) then
         raise exception 'OPERACION_DUPLICADA' using errcode = '23505';
       end if;
     end if;
