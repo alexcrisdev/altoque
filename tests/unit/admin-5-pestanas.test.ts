@@ -27,27 +27,28 @@ describe("menú del admin", () => {
     ]);
   });
 
-  it("el Dashboard enlaza a Reportes mientras llega US-155", () => {
-    expect(readFileSync("src/app/admin/page.tsx", "utf8")).toContain('href="/admin/reportes"');
+  it("US-155: Reportes se unió al Dashboard (ya no hay enlace «Ver reportes»)", () => {
+    expect(readFileSync("src/app/admin/page.tsx", "utf8")).not.toContain('href="/admin/reportes"');
   });
 
   it("los tutoriales se agrupan por pestañas del menú", () => {
-    const pestanas = ["Mesas y QR", "Productos", "Pedidos", "Cuentas y pagos", "General"];
+    const pestanas = ["Mesas y QR", "Productos", "Pedidos", "Cuentas y pagos", "Mi restaurante", "Dashboard", "General"]; // US-169 y US-155
     for (const t of TUTORIALES_ADMIN) expect(pestanas).toContain(t.grupo);
   });
 });
 
 describe("rutas antiguas", () => {
-  it("/admin/stock y /admin/para-llevar redirigen a su pestaña nueva (307, no permanente)", () => {
+  it("/admin/stock, /admin/para-llevar y /admin/reportes redirigen a su pestaña nueva (307, no permanente)", () => {
     expect(REDIRECCIONES_ADMIN).toEqual([
       { source: "/admin/stock", destination: "/admin/productos", permanent: false },
       { source: "/admin/para-llevar", destination: "/admin/mesas?vista=mostrador&abrir=opciones", permanent: false },
+      { source: "/admin/reportes", destination: "/admin", permanent: false },
     ]);
   });
 
   it("next.config.ts las usa y ya no existen las páginas viejas", () => {
     expect(readFileSync("next.config.ts", "utf8")).toMatch(/redirects\(\)\s*{\s*return REDIRECCIONES_ADMIN;/);
-    for (const vieja of ["src/app/admin/stock/page.tsx", "src/app/admin/para-llevar/page.tsx"]) {
+    for (const vieja of ["src/app/admin/stock/page.tsx", "src/app/admin/para-llevar/page.tsx", "src/app/admin/reportes/page.tsx"]) {
       expect(() => readFileSync(vieja)).toThrow();
     }
   });

@@ -3,8 +3,8 @@ import Anthropic from "@anthropic-ai/sdk";
 import {
   ESFUERZO_POR_DEFECTO, FUNCION_VALIDA, MAX_CARACTERES, MAX_TOKENS_POR_DEFECTO, MAX_TOKENS_TOPE,
   MENSAJE_LIMITE, MENSAJE_MUY_LARGO, MENSAJE_NO_DISPONIBLE, MODELO_IA, REINTENTOS, RESPUESTA_SIMULADA,
-  TIMEOUT_MS, esModoSimulado, quitarDatosPersonales,
-  type EsfuerzoIA, type MensajeIA, type RespuestaIA, type TokensIA, type UsoIA,
+  TIMEOUT_MS, esModoSimulado, imagenValida, quitarDatosPersonales,
+  type EsfuerzoIA, type ImagenIA, type MensajeIA, type RespuestaIA, type TokensIA, type UsoIA,
 } from "./reglas";
 import { anotarTokens, reservarConsulta } from "./uso";
 
@@ -33,8 +33,17 @@ export type PreguntaIA = {
   respuestaSimulada?: string;
   /** Desactiva los reintentos cuando se necesita una sola solicitud. */
   reintentos?: 0;
-  /** Reserva los tokens de salida para la respuesta en tareas sencillas. */
-  sinRazonamiento?: boolean;
+  /**
+   * OPCIONAL (US-166): una imagen (png, jpg o webp, máx. 4 MB) que va junto al ÚLTIMO mensaje
+   * del usuario. No cuenta en MAX_CARACTERES. Tipo y tamaño se validan aquí, en el servidor.
+   */
+  imagen?: ImagenIA;
+  /**
+   * OPCIONAL (US-155): false = sin razonamiento interno (thinking: { type: "disabled" }, válido en
+   * Haiku 5.5 con esfuerzo low). Sirve para textos cortos que solo explican datos dados: todo el tope
+   * de tokens queda para la respuesta. Sin indicarlo, la llamada queda igual que antes.
+   */
+  pensar?: boolean;
 };
 
 type EventoIA = { evento: "ia"; funcion: string; modelo: string; resultado: string; tokens: TokensIA | null };
@@ -66,7 +75,8 @@ function entradaValida(pregunta: PreguntaIA): boolean {
     mensajes.every((m) => (m.rol === "usuario" || m.rol === "asistente") && typeof m.texto === "string" && m.texto.trim() !== "") &&
     mensajes[0].rol === "usuario" &&
     mensajes[mensajes.length - 1].rol === "usuario" && // sin "prefill": Haiku 5.5 respondería 400
-    typeof uso?.restauranteId === "string" && FUNCION_VALIDA.test(uso.funcion ?? "")
+    typeof uso?.restauranteId === "string" && FUNCION_VALIDA.test(uso.funcion ?? "") &&
+    (pregunta.imagen === undefined || imagenValida(pregunta.imagen))
   );
 }
 
@@ -89,6 +99,15 @@ export async function preguntarAClaude(pregunta: PreguntaIA): Promise<RespuestaI
     role: m.rol === "usuario" ? "user" : "assistant",
     content: m.rol === "usuario" ? quitarDatosPersonales(m.texto) : m.texto,
   }));
+  // US-166: la imagen va antes del texto del último mensaje (que siempre es del usuario).
+  const { imagen } = pregunta;
+  if (imagen) {
+    const ultimo = mensajes[mensajes.length - 1];
+    ultimo.content = [
+      { type: "image", source: { type: "base64", media_type: imagen.tipo, data: imagen.base64 } },
+      { type: "text", text: ultimo.content as string },
+    ];
+  }
   const caracteres = pregunta.instrucciones.length + pregunta.mensajes.reduce((s, m) => s + m.texto.length, 0);
   if (caracteres > MAX_CARACTERES) {
     registrar({ funcion, resultado: "muy-largo", tokens: null });
@@ -117,9 +136,9 @@ export async function preguntarAClaude(pregunta: PreguntaIA): Promise<RespuestaI
     const respuesta = await cliente.messages.create({
       model: MODELO_IA,
       max_tokens: maxTokens,
-      ...(pregunta.sinRazonamiento ? { thinking: { type: "disabled" as const } } : {}),
       system: [{ type: "text", text: pregunta.instrucciones, cache_control: { type: "ephemeral" } }],
       messages: mensajes,
+      ...(pregunta.pensar === false ? { thinking: { type: "disabled" as const } } : {}),
       output_config: {
         effort: pregunta.esfuerzo ?? ESFUERZO_POR_DEFECTO,
         ...(pregunta.formato ? { format: { type: "json_schema" as const, schema: pregunta.formato.esquema } } : {}),
@@ -132,6 +151,12 @@ export async function preguntarAClaude(pregunta: PreguntaIA): Promise<RespuestaI
       salida: u.output_tokens,
     };
     if (usoId !== null) await anotarTokens(usoId, tokens).catch(() => undefined); // no frena la respuesta
+
+    // US-155: si llegó al tope de tokens, el texto está cortado a media frase: no se muestra ni se guarda.
+    if (respuesta.stop_reason === "max_tokens") {
+      registrar({ funcion, resultado: "cortado", tokens });
+      return { ok: false, motivo: MENSAJE_NO_DISPONIBLE };
+    }
 
     const texto = respuesta.content
       .flatMap((bloque) => (bloque.type === "text" ? [bloque.text] : []))

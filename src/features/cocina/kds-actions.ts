@@ -5,6 +5,7 @@ import { cambiarEstadoPedido } from "../pedidos/estado-actions";
 import { contarPedidosEsperandoPago, listarPedidosCocina } from "./pedidos-cocina";
 import { puedeDeshacerListo } from "./cocina-logica";
 import { vencerPedidosSinPago } from "../pedidos/vencimiento-datos";
+import { cambiarEstadoLinea } from "../pedidos/lineas-actions";
 
 async function restauranteCocina() {
   const roles = ["KITCHEN"] as const; // US-106
@@ -46,4 +47,8 @@ export async function cambiarEstadoKds(pedidoId: string, deshacer = false) {
   } catch {
     return { ok: false as const, mensaje: "No pudimos guardar. Revisa tu conexión e inténtalo de nuevo." };
   }
+}
+
+export async function cambiarEstadoLineaKds(pedidoId: string, lineaId: string, deshacer: boolean) {
+  return cambiarEstadoLinea(pedidoId, lineaId, deshacer ? "PENDING" : "READY");
 }

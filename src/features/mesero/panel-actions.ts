@@ -16,7 +16,7 @@ export async function obtenerPanelMesero() {
   try {
     const [mesas, pedidos] = await Promise.all([
       listarMesasConSesion(membresia.restaurantId),
-      listarPedidosActivos(membresia.restaurantId),
+      listarPedidosActivos(membresia.restaurantId, true),
     ]);
     // Una falla de ayuda no debe ocultar las mesas ni los pedidos.
     const solicitudes = await listarSolicitudesAbiertas(membresia.restaurantId).catch(() => null);

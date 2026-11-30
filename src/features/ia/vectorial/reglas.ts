@@ -36,8 +36,8 @@ const normalizar = (texto: string) =>
 
 const OPINIONES = /\b(quej\w*|comentari\w*|opin\w*|resen\w*|calificacion\w*|critic\w*|reclam\w*|dicen|piensan|valoracion\w*|feedback)\b/;
 const METRICA = /\b(vend\w*|venta\w*|gan\w*|ticket|pico|agot\w*|predic\w*|cancel\w*|ingreso\w*|factur\w*)\b/;
-const MANUAL_COMO = /\bcomo\s+(se\s+\w+|(lo|la|los|las|le)\s+\w+|(hago|genero|creo|agrego|anado|registro|cambio|edito|borro|elimino|uso|puedo|configuro|cierro|cobro|abro|imprimo|descargo|activo|desactivo|habilito|marco|subo|pongo|veo|verifico|asigno|muevo|organizo|doy|pido|confirmo|libero|reviso|bajo|saco))\b/;
-const MANUAL_OTRAS = /\b(que\s+(es|son|significa)\s|para\s+que\s+sirve|donde\s+(esta|estan|veo|encuentro|se)\b|pasos?\b|manual\b|instruccion\w*|ensen\w*)/;
+const MANUAL_COMO = /\bcomo\s+(se\s+\w+|(lo|la|los|las|le)\s+\w+|(hago|genero|creo|agrego|anado|registro|cambio|edito|borro|elimino|uso|puedo|configuro|cierro|cobro|abro|imprimo|descargo|activo|desactivo|habilito|marco|subo|pongo|veo|verifico|asigno|muevo|organizo|doy|pido|confirmo|libero|reviso|bajo|saco|personalizo|elijo|escojo|invito|oculto|quito|ordeno|armo))\b/;
+const MANUAL_OTRAS = /\b(que\s+(es|son|significa)\s|para\s+que\s+sirve|donde\s+(esta|estan|veo|encuentro|se|elijo|personalizo|invito)\b|pasos?\b|manual\b|instruccion\w*|ensen\w*)/;
 
 /** Opiniones → REVIEW; «cómo hago…» o «qué es…» de AlToque → MANUAL; si no → solo métricas. */
 export function elegirFuente(pregunta: string): FuentePregunta {

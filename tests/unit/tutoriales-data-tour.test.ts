@@ -20,7 +20,8 @@ const marcados = new Set(
   [...CODIGO.matchAll(/data-tour=(?:"([a-z0-9-]+)"|\{[^}]*?"([a-z0-9-]+)"[^}]*\})|tour\("([a-z0-9-]+)"\)/g)].map((m) => m[1] ?? m[2] ?? m[3]),
 );
 const conAyuda = new Set([...CODIGO.matchAll(/data-ayuda=(?:"([a-z0-9-]+)"|\{[^}]*?"([a-z0-9-]+)"[^}]*\})/g)].map((m) => m[1] ?? m[2]));
-const RUTAS_ADMIN = new Set(readdirSync("src/app/admin").filter((n) => statSync(join("src/app/admin", n)).isDirectory()).map((n) => `/admin/${n}`));
+// US-155: el Dashboard (/admin) también es una pantalla del admin (tutorial «Personalizar mi dashboard»).
+const RUTAS_ADMIN = new Set(["/admin", ...readdirSync("src/app/admin").filter((n) => statSync(join("src/app/admin", n)).isDirectory()).map((n) => `/admin/${n}`)]);
 
 describe("tutoriales del admin", () => {
   it("tienen ids únicos y al menos los 5 de la historia", () => {

@@ -11,9 +11,15 @@ import { usePathname } from "next/navigation";
 import { Boton } from "@/components/ui";
 import { PersonajeToqui } from "../personaje";
 import {
-  elementoPerdido, esNavegable, rutaDelPaso, saltarOpcional, selectorDe, selectorDelPaso, situacionDelPaso,
-  type EstadoTour,
+  elementoPerdido, esNavegable, mensajePerdido, rutaDelPaso, saltarOpcional, selectorDe, selectorDelPaso, selectorOculto,
+  situacionDelPaso, type EstadoTour,
 } from "./logica";
+
+/** US-155: ¿la pantalla marcó este objetivo como tarjeta oculta del Dashboard? */
+function tarjetaOculta(objetivo: string | undefined): boolean {
+  const selector = selectorOculto(objetivo);
+  return !!selector && typeof document !== "undefined" && !!document.querySelector(selector);
+}
 import type { PasoTutorial, Tutorial } from "./tipos";
 
 const HOLGURA = 6;
@@ -182,6 +188,9 @@ export function TourToqui({ tutorial, estado, acciones }: { tutorial: Tutorial; 
         const haySiguiente = !!primeroVisible(selectorSiguiente);
         siguienteDesde = haySiguiente ? siguienteDesde ?? ahora : null;
         if (saltarOpcional(paso, false, siguienteDesde, ahora)) { llamadas.current.avanzar(); return; }
+        // US-155: si es una tarjeta que la persona ocultó en el Dashboard, se avisa al momento.
+        const oculto = selectorOculto(paso.objetivo);
+        if (oculto && document.querySelector(oculto)) { llamadas.current.perdido(); return; }
         if (elementoPerdido(vistoEn, ahora, false)) { llamadas.current.perdido(); return; }
       }
       // Sin elemento: todo oscuro (foco de tamaño 0 al centro) y sin poder tocar nada.
@@ -261,7 +270,7 @@ export function TourToqui({ tutorial, estado, acciones }: { tutorial: Tutorial; 
     return (
       <GloboToqui ancla={null} etiqueta={etiqueta}>
         <p role="status" className="text-sm">
-          {paso?.siFalta ?? "No encuentro este elemento en la pantalla, así que cierro el tutorial."} Puedes pedírmelo otra vez cuando quieras.
+          {mensajePerdido(paso, tarjetaOculta(paso?.objetivo))} Puedes pedírmelo otra vez cuando quieras.
         </p>
         <div className="mt-2"><Boton tamano="propio" className={BOTON_CHICO} onClick={acciones.salir}>Entendido</Boton></div>
       </GloboToqui>

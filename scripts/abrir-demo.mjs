@@ -33,7 +33,7 @@ export async function abrirDemo({ config = configuracionDemo(), lanzar = chromiu
     { rol: "mesero", titulo: "Panel mesero" },
     { rol: "cocina", titulo: "Cocina" },
     { rol: "caja", titulo: "Caja" },
-    { rol: "admin", titulo: "Panel administrador" },
+    { rol: "admin", titulo: "Dashboard" },
     { rol: "cliente", titulo: "" },
   ];
   try {

@@ -280,3 +280,14 @@ body {
   .panel-lateral[open] { animation: entrar-panel .2s ease-out; }
   @keyframes entrar-panel { from { transform: translateX(2rem); opacity: 0; } }
 }
+/* US-155: variante «hoja inferior» del panel lateral en celular (PanelLateral hojaEnMovil). */
+@media (max-width: 639px) {
+  .panel-lateral[data-hoja-movil] {
+    margin: auto 0 0; width: 100vw; height: auto; max-height: 85dvh;
+    border-left: 0; border-top: 1px solid var(--color-borde); border-radius: 1.25rem 1.25rem 0 0;
+  }
+}
+@media (max-width: 639px) and (prefers-reduced-motion: no-preference) {
+  .panel-lateral[data-hoja-movil][open] { animation: subir-hoja .2s ease-out; }
+  @keyframes subir-hoja { from { transform: translateY(2rem); opacity: 0; } }
+}

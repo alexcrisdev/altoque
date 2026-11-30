@@ -2,16 +2,22 @@
 
 import { useState } from "react";
 
-export function CampoContrasena() {
+// US-169: también sirve para crear la contraseña (otro id, nombre y autocompletado).
+export function CampoContrasena({ id = "login-password", name = "password", autoComplete = "current-password", minLength, maxLength, describedBy }: {
+  id?: string; name?: string; autoComplete?: string; minLength?: number; maxLength?: number; describedBy?: string;
+} = {}) {
   const [visible, setVisible] = useState(false);
 
   return (
     <div className="relative">
       <input
-        id="login-password"
-        name="password"
+        id={id}
+        name={name}
         type={visible ? "text" : "password"}
-        autoComplete="current-password"
+        autoComplete={autoComplete}
+        minLength={minLength}
+        maxLength={maxLength}
+        aria-describedby={describedBy}
         enterKeyHint="go"
         required
         className="min-h-11 w-full rounded-xl border border-borde bg-superficie py-2 pr-14 pl-3 text-base text-texto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-marca"
@@ -19,7 +25,7 @@ export function CampoContrasena() {
       <button
         type="button"
         aria-label={visible ? "Ocultar contraseña" : "Mostrar contraseña"}
-        aria-controls="login-password"
+        aria-controls={id}
         onClick={() => setVisible((actual) => !actual)}
         className="absolute inset-y-0 right-0.5 my-auto flex h-11 w-11 items-center justify-center rounded-lg text-texto-suave transition-colors hover:bg-marca-suave hover:text-marca focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-marca"
       >

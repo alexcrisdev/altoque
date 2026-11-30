@@ -13,6 +13,10 @@ import {
   SIMILITUD_MINIMA, type FuenteIA,
 } from "../vectorial/reglas";
 import { obtenerFotoMetricas } from "./foto";
+import { leerTarjetas } from "../../dashboard/preferencias";
+import { tarjeta } from "../../dashboard/tarjetas";
+import { elegirTableroConClaude } from "../tablero/elegir-tablero";
+import { MENSAJE_SIN_PROPUESTA, modoTablero, propuestaPorClaves, textoPropuesta } from "../tablero/logica";
 import { INSTRUCCIONES_TOQUI_ADMIN } from "./instrucciones";
 import { armarMensajes, armarMensajesCon, MAX_TOKENS_TOQUI_ADMIN, MENSAJE_SIN_PERMISO, ultimosMensajes } from "./mensajes-logica";
 
@@ -22,6 +26,8 @@ import { armarMensajes, armarMensajesCon, MAX_TOKENS_TOQUI_ADMIN, MENSAJE_SIN_PE
 export type RespuestaToquiAdmin =
   | RespuestaIA
   | (Extract<RespuestaIA, { ok: true }> & { tutorial: string }) // US-154: Toqui ofrece «Guíame»
+  // US-155: Toqui propone tarjetas del Dashboard; la persona confirma con «Aplicar».
+  | (Extract<RespuestaIA, { ok: true }> & { propuesta: { tarjetas: string[]; nombres: string[] } })
   | { ok: false; codigo: "FORBIDDEN"; motivo: string };
 
 const RESPUESTA_SIMULADA_BASE = "Respuesta simulada de Toqui (modo prueba: no se buscó en la base vectorial ni se llamó a Claude).";
@@ -39,6 +45,20 @@ export async function preguntarAToquiAdmin(mensajes: MensajeIA[]): Promise<Respu
 
   const uso = { restauranteId: membresia.restaurantId, usuarioId: sesion.usuario.id };
   const fuente = elegirFuente(pregunta.texto);
+
+  // US-155: «muéstrame solo ventas», «quita el mapa de calor», «arma mi dashboard para la cocina».
+  // Primero palabras clave (gratis); si no, Claude elige SOLO ids del catálogo. Nada se guarda aquí.
+  if (modoTablero(pregunta.texto)) {
+    const actuales = await leerTarjetas(membresia.restaurantId, sesion.usuario.id);
+    const porClaves = propuestaPorClaves(pregunta.texto, actuales);
+    const propuesta = porClaves ? { tarjetas: porClaves, motivo: "" } : await elegirTableroConClaude(pregunta.texto, actuales, uso);
+    const sinCosto = { tokens: { entrada: 0, salida: 0 }, simulada: false };
+    if (!propuesta) return { ok: true, texto: MENSAJE_SIN_PROPUESTA, ...sinCosto };
+    return {
+      ok: true, texto: textoPropuesta(propuesta.tarjetas, propuesta.motivo || undefined), ...sinCosto,
+      propuesta: { tarjetas: propuesta.tarjetas, nombres: propuesta.tarjetas.map((id) => tarjeta(id).nombre) },
+    };
+  }
 
   // US-154: «¿cómo hago…?» → primero palabras clave (gratis); si no hay coincidencia, Claude elige
   // SOLO un id de la lista fija. Si es «ninguno», sigue el manual de US-153.

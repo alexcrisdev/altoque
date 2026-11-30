@@ -15,6 +15,8 @@ import { listarDevolucionesPendientes } from "@/features/pago-cierre/devolucione
 import { DevolucionesPendientes } from "@/features/pago-cierre/devoluciones-vista";
 import { obtenerPedidosPagoCajaAction } from "@/features/pago-cierre/pago-en-caja-actions";
 import { etiquetaNumeroDia } from "@/features/pedidos/numero-dia";
+import { obtenerCuadreDia } from "@/features/cuadre-caja/cuadre";
+import { CuadreDelDia } from "@/features/cuadre-caja/cuadre-dia";
 
 const soles = (centimos: number) => formatearPrecio(centimos / 100);
 
@@ -27,6 +29,8 @@ async function CajaPanel({ searchParams }: Pick<PageProps<"/caja">, "searchParam
   const devoluciones = await listarDevolucionesPendientes(restauranteId);
   const salones = anterior ? [] : await obtenerSalonesCaja();
   const mesasOcupadas = mesas.filter((mesa) => mesa.sesion).length;
+  // US-167: si el cuadre falla, el resto de la caja funciona igual.
+  const cuadre = await obtenerCuadreDia(restauranteId).catch(() => null);
 
   return (
     <main id="contenido-principal" className="mx-auto w-full max-w-3xl px-4 py-6 sm:px-6">
@@ -107,6 +111,12 @@ async function CajaPanel({ searchParams }: Pick<PageProps<"/caja">, "searchParam
           </ul>
         )}
       </section>
+
+      {cuadre ? <CuadreDelDia inicial={cuadre} /> : (
+        <p role="status" className="rounded-2xl border border-borde bg-superficie p-5 text-sm text-texto-suave">
+          No se pudo calcular el cuadre del día. Se intentará de nuevo al actualizar.
+        </p>
+      )}
 
       <section aria-labelledby="caja-mesas" className="min-w-0 rounded-2xl border border-borde bg-superficie p-5 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-2"><h2 id="caja-mesas" className="text-xl font-semibold">Mesas</h2><Insignia tono="neutro">{mesasOcupadas} {mesasOcupadas === 1 ? "ocupada" : "ocupadas"}</Insignia></div>

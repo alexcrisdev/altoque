@@ -21,7 +21,9 @@ test("US-093: Mesa 2, cerrar sin guardar y calificar una sola vez (solo local)",
   expect(mesa.error).toBeNull();
   const previas = await admin.db.from("table_sessions").select("id").eq("dining_table_id", mesa.data!.id).is("closed_at", null);
   expect(previas.data).toHaveLength(0);
-  const producto = await admin.db.from("products").select("id,name,price").eq("restaurant_id", restaurante).eq("active", true).eq("available", true).order("price").limit(1).single();
+  // El pedido de prueba necesita pasar por cocina.
+  const producto = await admin.db.from("products").select("id,name,price").eq("restaurant_id", restaurante).eq("active", true)
+    .eq("available", true).eq("requires_preparation", true).order("price").limit(1).single();
   expect(producto.error).toBeNull();
   const fecha = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Lima", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
   const stock = await admin.db.from("product_daily_stock").select("quantity,sold").eq("restaurant_id", restaurante).eq("product_id", producto.data!.id).eq("stock_date", fecha).maybeSingle();

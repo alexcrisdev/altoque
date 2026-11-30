@@ -179,3 +179,16 @@ export function leerLista(valor: string | null): string[] {
     return [];
   }
 }
+
+// ── US-155: tarjetas ocultas del Dashboard ─────────────────────────────────────────────
+
+export const AVISO_TARJETA_OCULTA = "Esta tarjeta está oculta: actívala en ⚙ Personalizar.";
+export const AVISO_NO_ENCONTRADO = "No encuentro este elemento en la pantalla, así que cierro el tutorial.";
+
+/** La pantalla deja una marca invisible por cada tarjeta oculta (data-tour-oculto="…"). */
+export const selectorOculto = (objetivo: string | undefined): string | null => (objetivo ? `[data-tour-oculto="${objetivo}"]` : null);
+
+/** Qué dice Toqui si no encuentra el elemento: el texto del paso, el aviso de tarjeta oculta o el general. */
+export function mensajePerdido(paso: Pick<PasoTutorial, "siFalta"> | undefined, tarjetaOculta: boolean): string {
+  return paso?.siFalta ?? (tarjetaOculta ? AVISO_TARJETA_OCULTA : AVISO_NO_ENCONTRADO);
+}

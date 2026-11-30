@@ -28,6 +28,43 @@ for (const rol of ["dueno", "admin"] as const) {
   });
 }
 
+// US-152: las guías y las preguntas sugeridas se pliegan para que la conversación ocupe el panel.
+for (const [nombre, viewport] of [["escritorio", { width: 1366, height: 768 }], ["360 px", { width: 360, height: 740 }]] as const) {
+  test(`US-152: guías y preguntas sugeridas plegables (${nombre})`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await page.goto("/login");
+    await iniciarSesion(page, "admin");
+    await page.getByRole("button", { name: TOQUI }).click();
+    const chat = page.getByRole("dialog", { name: "Toqui" });
+    const guias = chat.getByRole("button", { name: /^Guías/ });
+    const sugeridas = chat.getByRole("button", { name: "Preguntas sugeridas" });
+    const mensajes = chat.locator(".toqui-mensajes");
+
+    // Sin preguntas: desplegadas.
+    await expect(guias).toHaveAttribute("aria-expanded", "true");
+    await expect(sugeridas).toHaveAttribute("aria-expanded", "true");
+    await expect(chat.getByRole("button", { name: /Primeros pasos/ })).toBeVisible();
+    const altoAntes = (await mensajes.boundingBox())!.height;
+
+    // Tocar una pregunta la envía y la fila se pliega sola; las guías también (ya preguntó).
+    await chat.getByRole("button", { name: "¿Cómo me fue hoy?", exact: true }).click();
+    await expect(chat.getByText(/Respuesta simulada de Toqui/)).toBeVisible({ timeout: 30_000 });
+    await expect(sugeridas).toHaveAttribute("aria-expanded", "false");
+    await expect(guias).toHaveAttribute("aria-expanded", "false");
+    await expect(chat.getByRole("button", { name: "¿Qué se agotó?" })).toBeHidden();
+    await expect.poll(async () => (await mensajes.boundingBox())!.height).toBeGreaterThan(altoAntes);
+    // El último mensaje se ve.
+    await expect(chat.getByText(/Respuesta simulada de Toqui/).last()).toBeInViewport();
+
+    // Se pueden abrir cuando se quiera, y se recuerda la elección.
+    await sugeridas.click();
+    await expect(sugeridas).toHaveAttribute("aria-expanded", "true");
+    await expect(chat.getByRole("button", { name: "¿Qué se agotó?" })).toBeVisible();
+    await expect(page.evaluate(() => localStorage.getItem("altoque:toqui-plegado:admin"))).resolves.toBe('{"sugerencias":true}');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
+  });
+}
+
 test("US-152: el mesero no ve a Toqui", async ({ page }) => {
   await page.goto("/login");
   await iniciarSesion(page, "mesero");

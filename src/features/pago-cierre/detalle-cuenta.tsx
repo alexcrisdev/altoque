@@ -10,6 +10,7 @@ import {
 } from "./cuenta-logica";
 import { esPagoPropio, type CuentaACobrar } from "./pago-logica";
 import { VerificarPago } from "./verificar-pago";
+import { VerificadorYape } from "../ia/verificar-yape";
 import { Insignia } from "../../components/ui";
 import type { ComprobanteCuenta } from "./comprobante-logica";
 
@@ -23,7 +24,8 @@ function hora(fecha: string) {
 
 // Quién puede verificar Yape en esta cuenta (US-023). Sin esto, la lista es solo lectura.
 // US-105: usuarioId evita ofrecer verificar un pago que registró la misma persona.
-type Verificacion = { cuenta: CuentaACobrar; puedeVerificar: boolean; usuarioId?: string };
+// US-166: `verificadorIA` solo lo activan las páginas de Cuentas del admin (OWNER y ADMIN).
+type Verificacion = { cuenta: CuentaACobrar; puedeVerificar: boolean; usuarioId?: string; verificadorIA?: boolean };
 
 function FilaPago({ pago, verificacion }: { pago: PagoCuenta; verificacion?: Verificacion }) {
   const verificable = pago.estado === "PENDING" && pago.metodo === "YAPE";
@@ -54,7 +56,25 @@ function FilaPago({ pago, verificacion }: { pago: PagoCuenta; verificacion?: Ver
         <span className="shrink-0 font-semibold tabular-nums">{soles(pago.montoCentimos)}</span>
       </div>
       {verificable && pago.capturaId && verificacion?.puedeVerificar && <p className="mt-2"><a href="/caja" className="font-semibold underline">Verificar captura Yape/Plin en caja</a></p>}
-      {verificable && !pago.capturaId && verificacion?.puedeVerificar && !esPagoPropio(pago.registradoPorId, verificacion.usuarioId) && <VerificarPago cuenta={verificacion.cuenta} pagoId={pago.id} />}
+      {/* US-166: en Cuentas del admin la IA también lee la captura del cliente; se confirma en caja. */}
+      {verificable && pago.capturaId && verificacion?.verificadorIA && (
+        <div className="mt-2">
+          <VerificadorYape objetivo={{ modo: "CAPTURA", capturaId: pago.capturaId }} botonConfirmar="Llegó completo (en caja)"
+            idTitulo={`verificar-ia-${pago.capturaId}`} />
+        </div>
+      )}
+      {verificable && !pago.capturaId && verificacion?.puedeVerificar && !esPagoPropio(pago.registradoPorId, verificacion.usuarioId) && (
+        <>
+          {/* US-166: la IA compara la captura con este Yape; la persona decide con sus botones de siempre. */}
+          {verificacion.verificadorIA && (
+            <div className="mt-2">
+              <VerificadorYape objetivo={{ modo: "PAGO", pagoId: pago.id }} botonConfirmar="Confirmar recepción"
+                idTitulo={`verificar-captura-${pago.id}`} />
+            </div>
+          )}
+          <VerificarPago cuenta={verificacion.cuenta} pagoId={pago.id} />
+        </>
+      )}
       {verificable && !pago.capturaId && verificacion?.puedeVerificar && esPagoPropio(pago.registradoPorId, verificacion.usuarioId) && (
         <p className="mt-1 text-sm text-aviso-texto">Lo registraste tú: debe verificarlo otra persona de caja, el dueño o el admin.</p>
       )}

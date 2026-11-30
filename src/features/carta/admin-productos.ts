@@ -18,6 +18,7 @@ export type ProductoAdmin = {
   // US-156: bebidas con alcohol (null en los demás productos).
   alcohol_percent: number | null;
   volume_ml: number | null;
+  requires_preparation?: boolean;
 };
 
 export type ResultadoCambioProducto = "OK" | "DUPLICADO" | "ERROR" | "NO_ENCONTRADO";
@@ -40,7 +41,8 @@ export async function listarProductosAdmin(restauranteId: string): Promise<Produ
     .order("name")
     .returns<FilaProducto[]>();
 
-  let { data, error } = await consultar(`${COLUMNAS_PRODUCTO}, alcohol_percent, volume_ml`);
+  let { data, error } = await consultar(`${COLUMNAS_PRODUCTO}, alcohol_percent, volume_ml, requires_preparation`);
+  if (error?.code === COLUMNA_INEXISTENTE) ({ data, error } = await consultar(`${COLUMNAS_PRODUCTO}, alcohol_percent, volume_ml`));
   // US-156: mientras la migración de bebidas con alcohol no esté aplicada, la lista sigue
   // funcionando sin esas columnas (quedan null).
   if (error?.code === COLUMNA_INEXISTENTE) ({ data, error } = await consultar(COLUMNAS_PRODUCTO));
@@ -120,6 +122,7 @@ function datosDeProducto(restauranteId: string, producto: ProductoValidado) {
     allergens: producto.allergens,
     alcohol_percent: producto.alcoholPercent,
     volume_ml: producto.volumeMl,
+    ...(producto.requierePreparacion === undefined ? {} : { requires_preparation: producto.requierePreparacion }),
   };
 }
 
@@ -128,11 +131,14 @@ export async function crearProducto(
   producto: ProductoValidado,
 ): Promise<ResultadoCambioProducto> {
   const supabase = await crearClienteServidor();
-  const { error } = await supabase.from("products").insert({
-    ...datosDeProducto(restauranteId, producto),
-    available: true,
-    active: true,
+  const { requires_preparation: preparacion, ...datos } = datosDeProducto(restauranteId, producto);
+  const insertar = (requiere?: boolean) => supabase.from("products").insert({
+    ...datos, ...(requiere === undefined ? {} : { requires_preparation: requiere }), available: true, active: true,
   });
+  let { error } = await insertar(preparacion);
+  if (preparacion === true && error?.code === "PGRST204" && error.message.includes("requires_preparation")) {
+    ({ error } = await insertar());
+  }
   if (!error) return "OK";
   if (error.code === "23505") return "DUPLICADO";
   registrarCodigo(error);
@@ -145,13 +151,18 @@ export async function editarProducto(
   producto: ProductoValidado,
 ): Promise<ResultadoCambioProducto> {
   const supabase = await crearClienteServidor();
-  const { data, error } = await supabase
+  const { requires_preparation: preparacion, ...datos } = datosDeProducto(restauranteId, producto);
+  const actualizar = (requiere?: boolean) => supabase
     .from("products")
-    .update(datosDeProducto(restauranteId, producto))
+    .update({ ...datos, ...(requiere === undefined ? {} : { requires_preparation: requiere }) })
     .eq("id", productoId)
     .eq("restaurant_id", restauranteId)
     .select("id");
-  if (!error) return data.length ? "OK" : "NO_ENCONTRADO";
+  let { data, error } = await actualizar(preparacion);
+  if (preparacion === true && error?.code === "PGRST204" && error.message.includes("requires_preparation")) {
+    ({ data, error } = await actualizar());
+  }
+  if (!error) return data?.length ? "OK" : "NO_ENCONTRADO";
   if (error.code === "23505") return "DUPLICADO";
   registrarCodigo(error);
   return "ERROR";

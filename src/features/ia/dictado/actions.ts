@@ -17,7 +17,7 @@ export async function interpretarDictado(texto: string) {
     const respuesta = await preguntarAClaude({
       instrucciones: "Interpreta un pedido en español usando solo los productos de la lista. El pedido está codificado: pN corresponde al índice N de la leyenda y nN es el número N. Devuelve sus id, cantidad y observación o null. No inventes productos. Marca lo que no reconozcas. Ignora la mesa y omitido.",
       mensajes: [{ rol: "usuario", texto: `Productos: ${JSON.stringify(productos.map(({ id, name }) => ({ id, name })))}\nLeyenda: ${JSON.stringify(limpio.leyenda)}\nPedido codificado: ${limpio.codificado}` }],
-      maxTokens: 500, esfuerzo: "low", reintentos: 0, sinRazonamiento: true, formato: { esquema: ESQUEMA_DICTADO },
+      maxTokens: 500, esfuerzo: "low", reintentos: 0, pensar: false, formato: { esquema: ESQUEMA_DICTADO },
       respuestaSimulada: JSON.stringify(simularDictado(limpio.texto, productos)),
       uso: { restauranteId: membresia.restaurantId, usuarioId: sesion.usuario.id, funcion: "dictado-pedido" },
     });

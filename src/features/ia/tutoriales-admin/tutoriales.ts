@@ -6,10 +6,12 @@ import type { ConfigGuia, PrimerPaso, Tutorial } from "../../../components/toqui
 
 // US-157: 5 pestañas. Stock del día vive en Productos y Para llevar en «Más opciones» del mostrador.
 const R = {
+  dashboard: "/admin",
   mesas: "/admin/mesas",
   productos: "/admin/productos",
   pedidos: "/admin/pedidos",
   cuentas: "/admin/cuentas",
+  equipo: "/admin/equipo", // US-169: «⚙ Mi restaurante → Equipo», al pie del menú
 } as const;
 
 const tocar = { tipo: "tocar" } as const;
@@ -149,6 +151,37 @@ export const TUTORIALES_ADMIN: Tutorial[] = [
     ],
     final: "¡Listo! Tu mostrador ya pide los datos que elegiste",
   },
+  // ---------- Mi restaurante (US-169) ----------
+  {
+    id: "invitar-personal", grupo: "Mi restaurante", nombre: "Invitar a mi personal", ruta: R.equipo,
+    claves: [["invitar"], ["invito"], ["invitacion"], ["dar", "acceso"], ["agregar", "personal"], ["agrego", "personal"],
+      ["cuenta", "mesero"], ["cuenta", "cajero"], ["cuenta", "cocinero"], ["cuenta", "personal"], ["nuevo", "trabajador"]],
+    descripcion: "Da acceso a una persona del equipo (mesero, cocina, caja o administrador) con un enlace para que cree "
+      + "su contraseña. Ej.: «quiero que mi mesero entre a la app», «crear usuario para mi cajera», «contraté a alguien nuevo».",
+    pasos: [
+      { objetivo: "invitar-persona", texto: "Toca «+ Invitar persona».", avanza: tocar },
+      { objetivo: "nombre-invitado", texto: "Escribe su nombre.", avanza: completar },
+      { objetivo: "correo-invitado", texto: "Escribe su correo. Si usa Gmail, después también podrá entrar con Google.", avanza: completar },
+      { objetivo: "rol-invitado", texto: "Elige su rol: Administrador, Mesero, Cocina o Caja. Cada rol ve solo su panel.", avanza: siguiente },
+      { objetivo: "enviar-invitacion", texto: "Toca «Invitar».", avanza: tocar },
+    ],
+    final: "¡Listo! Copia el enlace y compártelo solo con esa persona (vence en 1 hora y sirve una vez). Con él crea su contraseña y entra a su panel",
+  },
+  // ---------- Dashboard (US-155: personalizable) ----------
+  {
+    id: "personalizar-dashboard", grupo: "Dashboard", nombre: "Personalizar mi dashboard", ruta: R.dashboard,
+    claves: [["personalizar", "dashboard"], ["personalizo", "dashboard"], ["personalizar", "tablero"], ["personalizo", "tablero"],
+      ["elegir", "tarjetas"], ["elijo", "tarjetas"], ["ordenar", "tarjetas"], ["ordeno", "tarjetas"], ["ocultar", "tarjetas"], ["oculto", "tarjetas"]],
+    descripcion: "Elige qué tarjetas ver en el Dashboard y en qué orden, o usa una vista rápida (Ventas, Cocina, Clientes). "
+      + "Ej.: «quiero ver menos cosas en el dashboard», «cómo dejo solo lo de la cocina», «cómo cambio el orden del tablero».",
+    pasos: [
+      { objetivo: "personalizar", texto: "Toca «⚙ Personalizar», al lado del período.", avanza: tocar },
+      { objetivo: "vistas-rapidas", texto: "Puedes elegir una vista rápida: Ventas, Cocina o Clientes. «Completo» muestra todo.", avanza: siguiente },
+      { objetivo: "lista-tarjetas", texto: "O arma la tuya: marca las tarjetas que quieres ver y ordénalas con ↑ ↓.", avanza: siguiente },
+      { objetivo: "guardar-tarjetas", texto: "Toca «Guardar». Sin guardar, nada cambia.", avanza: tocar },
+    ],
+    final: "¡Listo! Tu Dashboard muestra lo que elegiste. También puedes pedírmelo: «muéstrame solo la cocina»",
+  },
   // ---------- Bienvenida (un paso por pantalla) ----------
   {
     id: "bienvenida", grupo: "General", nombre: "AlToque en 1 minuto", ruta: R.mesas, oculto: true,
@@ -158,6 +191,7 @@ export const TUTORIALES_ADMIN: Tutorial[] = [
       { ruta: R.productos, objetivo: "pantalla-productos", texto: "Productos: tu carta, los precios y el stock de hoy en una sola tabla. Con ✨ Autocompletar cargas un plato en segundos.", avanza: siguiente },
       { ruta: R.pedidos, objetivo: "pantalla-pedidos", texto: "Pedidos: filtra por día, estado o mesa y toca uno para ver su detalle y su boleta.", avanza: siguiente },
       { ruta: R.cuentas, objetivo: "pantalla-cuentas", texto: "Cuentas y pagos: lo que falta cobrar y los Yape por verificar.", avanza: siguiente },
+      { ruta: R.dashboard, objetivo: "pantalla-dashboard", texto: "Dashboard: cómo te va hoy, en 7 o 30 días o en las fechas que elijas, con un resumen de IA arriba. Los reportes también están aquí.", avanza: siguiente },
     ],
     final: "¡Eso es AlToque! Si te pierdes, tócame: tengo tutoriales paso a paso y la lupa «¿Qué es esto?»",
   },

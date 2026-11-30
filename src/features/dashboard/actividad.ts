@@ -50,6 +50,8 @@ async function tiemposDelDia(restauranteId: string, desdeUtc: string, hastaUtc: 
 async function registroDelDia(restauranteId: string, desdeUtc: string, hastaUtc: string) {
   const supabase = await crearClienteServidor();
   // Solo columnas necesarias: nada de teléfonos, correos, comprobantes ni datos de tarjeta.
+  // payments tiene dos relaciones con orders (order_id y pedido_efectivo_id, US-150): sin
+  // nombrar la relación, PostgREST responde PGRST201 y la actividad no se mostraba.
   const [historial, pagos, cierres] = await Promise.all([
     supabase.from("order_status_history")
       .select("id, from_status, to_status, event, reason, created_at, users(full_name), orders(order_number)")
@@ -62,7 +64,8 @@ async function registroDelDia(restauranteId: string, desdeUtc: string, hastaUtc:
       .select(`id, method, status, amount, created_at,
         registro:users!payments_created_by_fkey(full_name),
         verificacion:users!payments_verified_by_fkey(full_name),
-        table_sessions(dining_tables(number)), orders(order_number)`)
+        table_sessions(dining_tables(number)),
+        orders!payments_order_id_fkey(order_number)`)
       .eq("restaurant_id", restauranteId).gte("created_at", desdeUtc).lt("created_at", hastaUtc)
       .order("created_at", { ascending: false }).limit(LIMITE_REGISTRO)
       .overrideTypes<(Omit<FilaPago, "registradoPor" | "verificadoPor" | "cuenta"> & Cuenta & {

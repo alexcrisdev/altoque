@@ -3,7 +3,9 @@
 // US-151: Toqui, el asistente animado de AlToque, listo para cualquier rol (admin, cliente,
 // mesero, cocina, caja). Se arrastra, saluda y abre un chat. NO llama a Claude por sí solo:
 // recibe `responder`, una acción de servidor de cada HU que usa preguntarAClaude.
-import { useCallback, useEffect, useId, useRef, useState, type CSSProperties, type FormEvent } from "react";
+import { useCallback, useEffect, useEffectEvent, useId, useMemo, useRef, useState, type CSSProperties, type FormEvent } from "react";
+import { EVENTO_ABRIR_TOQUI } from "./abrir";
+import { usePathname, useRouter } from "next/navigation";
 import { Boton } from "@/components/ui";
 import { PersonajeToqui } from "./personaje";
 import { useCerrarDialogoAlOcultar } from "../../lib/cerrar-dialogo-al-ocultar";
@@ -11,6 +13,8 @@ import { MensajeFormateado } from "./formato";
 import { historialParaIA, type Linea, type MensajeToqui, type RespuestaToqui } from "./historial";
 import { ListaTutoriales, OfertaTutorial, useGuia, VistaPrimerosPasos } from "./tutorial/guia";
 import { buscarPorClaves, pideListaDeTutoriales } from "./tutorial/logica";
+import { guardarValor, useValorGuardado } from "./tutorial/almacen";
+import { leerPlegado, seccionAbierta, type Plegado, type SeccionPlegable } from "./plegado";
 import type { ConfigGuia } from "./tutorial/tipos";
 import "./toqui.css";
 
@@ -31,6 +35,19 @@ export type ToquiProps = {
    * Son datos escritos en código; ver «Cómo agregar un tutorial» en docs/ia/README.md.
    */
   guia?: ConfigGuia;
+  /**
+   * US-152 (opcional): las guías de arriba y las preguntas sugeridas de abajo se pliegan, para que la
+   * conversación ocupe el panel. Desplegadas mientras no haya preguntas; plegadas desde la primera.
+   * La elección de la persona se guarda en el navegador con esta clave. Sin esto, se ve como siempre.
+   */
+  plegable?: { clave: string };
+  /**
+   * US-155 (opcional): aplica una propuesta de Toqui (por ejemplo, las tarjetas del Dashboard). Si la
+   * respuesta trae `propuesta`, Toqui muestra «Aplicar» y «Cancelar»; nada cambia hasta «Aplicar».
+   * `rutaPropuesta`: adónde ir después de aplicar si la persona está en otra pantalla.
+   */
+  alAplicarPropuesta?: (tarjetas: string[]) => Promise<{ ok: boolean; mensaje: string }>;
+  rutaPropuesta?: string;
 };
 
 const CHIP_TUTORIALES = "¿Qué tutoriales tienes?";
@@ -63,7 +80,12 @@ export function Toqui({
   clavePosicion = "altoque:toqui-posicion",
   nombre = "Toqui",
   guia: configGuia,
+  plegable,
+  alAplicarPropuesta,
+  rutaPropuesta,
 }: ToquiProps) {
+  const router = useRouter();
+  const ruta = usePathname();
   const envoltura = useRef<HTMLDivElement>(null);
   const boton = useRef<HTMLButtonElement>(null);
   const dialogo = useRef<HTMLDialogElement>(null);
@@ -84,6 +106,21 @@ export function Toqui({
   const [vista, setVista] = useState<"chat" | "primeros-pasos">("chat");
   const idTitulo = useId();
   const idCampo = useId();
+  const idGuias = useId();
+  const idSugerencias = useId();
+  // US-152: plegado opcional. Prioridad: lo que pasó en esta visita (tocar una pregunta la pliega) >
+  // la elección guardada > automático (abierta hasta la primera pregunta).
+  const guardado = useValorGuardado(plegable?.clave ?? "altoque:toqui-sin-plegado");
+  const eleccion = useMemo<Plegado>(() => leerPlegado(guardado), [guardado]);
+  const [enVisita, setEnVisita] = useState<Plegado>({});
+  const hayPreguntas = lineas.some((l) => l.de === "usuario");
+  const abierta = (seccion: SeccionPlegable) => !plegable || seccionAbierta(seccion, { enVisita, eleccion, hayPreguntas });
+  function alternar(seccion: SeccionPlegable) {
+    if (!plegable) return;
+    const nueva = !abierta(seccion);
+    setEnVisita((v) => ({ ...v, [seccion]: undefined }));
+    guardarValor(plegable.clave, JSON.stringify({ ...eleccion, [seccion]: nueva })); // try/catch adentro
+  }
   const guia = useGuia(configGuia, {
     chatAbierto: abierto,
     cerrarChat: () => { dialogo.current?.close(); setAbierto(false); },
@@ -129,7 +166,10 @@ export function Toqui({
     if (abierto && !el.open) el.showModal();
     if (!abierto && el.open) el.close();
   }, [abierto]);
-  useEffect(() => { fin.current?.scrollIntoView({ block: "end" }); }, [lineas.length, pensando, abierto, vista]);
+  const guiasAbiertas = abierta("guias");
+  const sugerenciasAbiertas = abierta("sugerencias");
+  // Siempre se ve el último mensaje (también cuando se pliega o despliega una fila).
+  useEffect(() => { fin.current?.scrollIntoView({ block: "end" }); }, [lineas.length, pensando, abierto, vista, guiasAbiertas, sugerenciasAbiertas]);
 
   function abrirChat() {
     setVista("chat");
@@ -146,6 +186,14 @@ export function Toqui({
     setSaludando(null);
     setAbierto(true);
   }
+
+  // US-155: otro botón de la pantalla puede pedir abrir el chat (evento del navegador).
+  const alPedirAbrir = useEffectEvent(() => { if (!abierto) abrirChat(); });
+  useEffect(() => {
+    const escuchar = () => alPedirAbrir();
+    window.addEventListener(EVENTO_ABRIR_TOQUI, escuchar);
+    return () => window.removeEventListener(EVENTO_ABRIR_TOQUI, escuchar);
+  }, []);
 
   // Al tocarlo saluda y luego abre el chat. Con «reducir movimiento» abre directo.
   function tocar() {
@@ -181,12 +229,38 @@ export function Toqui({
       const elegido = r.ok && r.tutorial ? guia.tutorialPorId(r.tutorial) : undefined;
       linea = !r.ok ? { de: "aviso", texto: r.motivo }
         : elegido ? { de: "asistente", texto: ofrecer(elegido.nombre), tutorial: elegido.id }
+        : r.propuesta && alAplicarPropuesta ? { de: "asistente", texto: r.texto, propuesta: r.propuesta }
         : { de: "asistente", texto: r.texto };
     } catch {
       linea = { de: "aviso", texto: MENSAJE_FALLA }; // sin internet o el servidor no respondió
     }
     setLineas((actuales) => [...actuales, linea]);
     setPensando(false);
+  }
+
+  // US-155: «Aplicar» guarda la propuesta (igual que el panel ⚙ Personalizar); «Cancelar» no cambia nada.
+  const [aplicando, setAplicando] = useState(false);
+  async function resolverPropuesta(indice: number, aplicar: boolean) {
+    const linea = lineas[indice];
+    if (!linea?.propuesta || linea.resuelta || aplicando) return;
+    if (!aplicar) {
+      setLineas((actuales) => [...actuales.map((l, i) => (i === indice ? { ...l, resuelta: "cancelada" as const } : l)),
+        { de: "asistente", texto: "Listo, no cambié nada.", local: true }]);
+      return;
+    }
+    setAplicando(true);
+    let r: { ok: boolean; mensaje: string };
+    try {
+      r = alAplicarPropuesta ? await alAplicarPropuesta(linea.propuesta.tarjetas) : { ok: false, mensaje: MENSAJE_FALLA };
+    } catch {
+      r = { ok: false, mensaje: MENSAJE_FALLA };
+    }
+    setAplicando(false);
+    setLineas((actuales) => [
+      ...actuales.map((l, i) => (i === indice && r.ok ? { ...l, resuelta: "aplicada" as const } : l)),
+      r.ok ? { de: "asistente", texto: "¡Listo! Tu Dashboard ya cambió.", local: true } : { de: "aviso", texto: r.mensaje },
+    ]);
+    if (r.ok && rutaPropuesta && ruta !== rutaPropuesta) router.push(rutaPropuesta);
   }
 
   // «Solo explícame»: los pasos escritos en código, nunca generados por la IA.
@@ -197,6 +271,12 @@ export function Toqui({
       { de: "usuario", texto: "Solo explícame", local: true },
       { de: "asistente", texto: `Para «${tutorial.nombre}»:`, pasos: guia.pasosDe(id), local: true },
     ]);
+  }
+
+  // US-152: al tocar una pregunta sugerida se envía y la fila se pliega sola (solo en esta visita).
+  function preguntarSugerida(pregunta: string) {
+    if (plegable) setEnVisita((v) => ({ ...v, sugerencias: false }));
+    void preguntar(pregunta);
   }
 
   function enviar(e: FormEvent<HTMLFormElement>) {
@@ -288,7 +368,15 @@ export function Toqui({
           </Boton>
         </header>
         {guia.activa && (guia.primerosPasos.lista.length > 0 || guia.config?.bienvenida) && (
-          <div className="flex flex-wrap gap-1.5 border-b border-borde px-3 py-2">
+          <div className="border-b border-borde px-3 py-2">
+          {plegable && (
+            <button type="button" className="toqui-plegar" aria-expanded={guiasAbiertas} aria-controls={idGuias} onClick={() => alternar("guias")}>
+              <span aria-hidden="true">📋</span> Guías
+              {guia.primerosPasos.lista.length > 0 && <span className="font-normal text-texto-suave">· {guia.primerosPasos.progreso.hechos}/{guia.primerosPasos.progreso.total}</span>}
+              <span aria-hidden="true" className="toqui-flecha">▾</span>
+            </button>
+          )}
+          <div id={idGuias} hidden={!guiasAbiertas} className={`flex flex-wrap gap-1.5 ${plegable ? "pt-1.5" : ""}`}>
             {guia.primerosPasos.lista.length > 0 && (
               <button type="button" className="toqui-chip" aria-pressed={vista === "primeros-pasos"}
                 onClick={() => setVista(vista === "primeros-pasos" ? "chat" : "primeros-pasos")}>
@@ -300,6 +388,7 @@ export function Toqui({
                 <span aria-hidden="true">👋</span> Ver la bienvenida otra vez
               </button>
             )}
+          </div>
           </div>
         )}
         {vista === "primeros-pasos" ? <VistaPrimerosPasos guia={guia} idTitulo={`${idTitulo}-pp`} /> : (
@@ -314,6 +403,18 @@ export function Toqui({
                   {l.pasos && <ol className="mt-1 list-decimal space-y-1 pl-5">{l.pasos.map((p) => <li key={p}>{p}</li>)}</ol>}
                   {l.tutorial && <OfertaTutorial id={l.tutorial} guia={guia} deshabilitado={pensando} alExplicar={explicar} />}
                   {l.lista && <ListaTutoriales guia={guia} />}
+                  {l.propuesta && (
+                    l.resuelta ? (
+                      <p className="mt-1 text-xs font-semibold text-texto-suave">{l.resuelta === "aplicada" ? "Aplicada" : "Cancelada"}</p>
+                    ) : (
+                      <div className="mt-2 flex flex-wrap gap-2" data-tour="propuesta-tablero">
+                        <Boton type="button" tamano="propio" esquina="sm" className="px-3 py-1.5 text-sm" cargando={aplicando}
+                          disabled={aplicando} onClick={() => void resolverPropuesta(i, true)}>Aplicar</Boton>
+                        <Boton type="button" variante="secundario" tamano="propio" esquina="sm" className="px-3 py-1.5 text-sm"
+                          disabled={aplicando} onClick={() => void resolverPropuesta(i, false)}>Cancelar</Boton>
+                      </div>
+                    )
+                  )}
                 </div>
               ) : (
                 <p className="toqui-burbuja">
@@ -332,13 +433,19 @@ export function Toqui({
         </div>
         )}
         {vista === "chat" && <footer className="grid gap-2 border-t border-borde p-3">
+          {(sugerencias.length > 0 || guia.activa) && plegable && (
+            <button type="button" className="toqui-plegar" aria-expanded={sugerenciasAbiertas} aria-controls={idSugerencias}
+              onClick={() => alternar("sugerencias")}>
+              <span aria-hidden="true">💡</span> Preguntas sugeridas <span aria-hidden="true" className="toqui-flecha">▾</span>
+            </button>
+          )}
           {(sugerencias.length > 0 || guia.activa) && (
-            <div role="group" aria-label="Preguntas sugeridas" className="toqui-sugerencias flex flex-wrap gap-1.5">
+            <div id={idSugerencias} hidden={!sugerenciasAbiertas} role="group" aria-label="Preguntas sugeridas" className="toqui-sugerencias flex flex-wrap gap-1.5">
               {sugerencias.map((s) => (
-                <button key={s} type="button" className="toqui-chip" disabled={pensando} onClick={() => void preguntar(s)}>{s}</button>
+                <button key={s} type="button" className="toqui-chip" disabled={pensando} onClick={() => preguntarSugerida(s)}>{s}</button>
               ))}
               {guia.activa && (
-                <button type="button" className="toqui-chip" disabled={pensando} onClick={() => void preguntar(CHIP_TUTORIALES)}>
+                <button type="button" className="toqui-chip" disabled={pensando} onClick={() => preguntarSugerida(CHIP_TUTORIALES)}>
                   <span aria-hidden="true">📚</span> {CHIP_TUTORIALES}
                 </button>
               )}

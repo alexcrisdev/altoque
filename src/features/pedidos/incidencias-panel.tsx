@@ -14,9 +14,10 @@ function fecha(fechaIso: string) {
   return new Intl.DateTimeFormat("es-PE", { timeZone: "America/Lima", dateStyle: "medium", timeStyle: "short" }).format(new Date(fechaIso));
 }
 
-export function IncidenciasPanel({ pedidoId, estado, incidencias, soloLectura = false, tipos = TODOS_LOS_TIPOS }: {
+export function IncidenciasPanel({ pedidoId, estado, incidencias, soloLectura = false, tipos = TODOS_LOS_TIPOS, porLineas = false }: {
   pedidoId: string; estado: EstadoPedido; incidencias: IncidenciaPedido[]; soloLectura?: boolean;
   tipos?: readonly TipoIncidencia[]; // US-106: tipos que este panel registra y resuelve
+  porLineas?: boolean;
 }) {
   const [tipo, setTipo] = useState<TipoIncidencia>(tipos[0] ?? "FALTANTE");
   const [descripcion, setDescripcion] = useState("");
@@ -48,7 +49,7 @@ export function IncidenciasPanel({ pedidoId, estado, incidencias, soloLectura = 
 
   return <section className="mt-8 rounded-2xl border border-borde bg-superficie p-5 sm:p-6" aria-label="Entrega e incidencias">
     <h2 className="text-xl font-semibold">Entrega e incidencias</h2>
-    {!soloLectura && puedeMarcarEntregado(estado) && <Boton type="button" tamano="xl" esquina="lg" cargando={guardando} onClick={marcarEntregado} className="mt-4 w-full">{guardando ? "Guardando…" : "Confirmar entrega"}</Boton>}
+    {!soloLectura && puedeMarcarEntregado(estado) && <Boton type="button" tamano="xl" esquina="lg" cargando={guardando} onClick={marcarEntregado} className="mt-4 w-full">{guardando ? "Guardando…" : porLineas ? "Entregar todo" : "Confirmar entrega"}</Boton>}
     {estado === "CANCELLED" && <p className="mt-4 rounded-lg bg-aviso-fondo p-3 text-aviso-texto">No se pueden registrar incidencias en pedidos cancelados.</p>}
     {!soloLectura && estado !== "CANCELLED" && <div className="mt-5 space-y-3">
       <h3 className="font-semibold">Registrar incidencia</h3>

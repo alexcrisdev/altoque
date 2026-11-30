@@ -26,7 +26,7 @@ async function CuentaMesaAdmin({ params }: PageProps<"/admin/cuentas/mesa/[sesio
       <DetalleCuenta
         cuenta={cuenta}
         cerrada={cuenta.cerrada}
-        verificacion={{ cuenta: { tipo: "MESA", id: cuenta.sesionId }, puedeVerificar: true, usuarioId: usuario.id }}
+        verificacion={{ cuenta: { tipo: "MESA", id: cuenta.sesionId }, puedeVerificar: true, usuarioId: usuario.id, verificadorIA: true }}
       />
       {cuenta.cierre && <ResumenCierre cierre={cuenta.cierre} />}
       {!cuenta.cerrada && (
