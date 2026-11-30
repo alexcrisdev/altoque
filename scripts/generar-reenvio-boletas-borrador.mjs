@@ -1,10 +1,5 @@
 import { readFileSync, writeFileSync } from "node:fs";
-import { integrarReenvioBoletas } from "./integrar-reenvio-boletas.mjs";
-
-const argumentos = process.argv.slice(2);
-const integrado = argumentos[0] === "--integrado";
-const [salida, buzon = "CONFIGURAR_GMAIL"] = argumentos.slice(integrado ? 1 : 0);
-if (!salida) throw new Error("Indica el archivo JSON de salida.");
+import { pathToFileURL } from "node:url";
 
 const nombreTabla = "altoque_boletas_reenvio_demo";
 const columnas = [
@@ -14,6 +9,9 @@ const columnas = [
 const tabla = { __rl: true, mode: "name", value: nombreTabla };
 const eq = (keyName, keyValue) => ({ keyName, keyValue, condition: "eq" });
 const expr = (codigo) => "={{ " + codigo + " }}";
+const edad = (condition) => ({
+  keyName: "createdAt", keyValue: expr("$now.minus({ hours: 24 }).toISO()"), condition,
+});
 const dato = (nombre, campo) => expr("$(" + JSON.stringify(nombre) + ").item.json." + campo);
 const json = (campo) => expr("$json." + campo);
 const fila = (operation, conditions, value, otros = {}) => ({
@@ -46,7 +44,7 @@ function flujo(id, name) {
   };
 }
 
-function validarEntrega(datos) {
+export function validarEntrega(datos) {
   if (
     datos.is_test !== true || datos.estado !== "EMITIDO"
     || typeof datos.comprobante_id !== "string" || !/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(datos.comprobante_id)
@@ -81,43 +79,52 @@ const correo = (sendTo, subject) => ({
   options: { appendAttribution: false },
 });
 
-const deposito = flujo("AtBoletaBuzonD01", "BORRADOR US-088 - Recibir la boleta en el Gmail de Erick");
-deposito.nodo("Desde el flujo de boleta", "executeWorkflowTrigger", 1.1, { inputSource: "passthrough" }, 0);
-deposito.nodo("Validar boleta DEMO", "code", 2, {
-  jsCode: validarEntrega.toString() + '\nconst filas = $input.all();\nif (filas.length !== 1) throw new Error("Se esperaba un comprobante.");\nreturn [{json: validarEntrega(filas[0].json)}];',
-}, 240);
-deposito.nodo("Reservar comprobante", "dataTable", 1, fila(
-  "upsert", [eq("comprobante_id", json("comprobante_id"))], { comprobante_id: json("comprobante_id") },
-), 480);
-deposito.nodo("Preparar solo si es nuevo", "dataTable", 1, fila(
-  "update", [eq("comprobante_id", json("comprobante_id")), { keyName: "estado", condition: "isEmpty" }], {
-    estado: "PREPARANDO", destinatario: dato("Validar boleta DEMO", "destinatario"),
-    folio: dato("Validar boleta DEMO", "folio"), pdf: dato("Validar boleta DEMO", "pdf"), xml: dato("Validar boleta DEMO", "xml"),
-  },
-), 720);
-deposito.nodo("Comprobar reserva única", "code", 2, {
-  jsCode: 'const filas = $input.all();\nif (filas.length !== 1) throw new Error("Revisa las filas del comprobante antes de enviar.");\nreturn filas;',
-}, 960);
-deposito.nodo("Enviar al Gmail de Erick", "gmail", 2.1,
-  correo(buzon, expr('"[AlToque DEMO · Bandeja] Boleta " + $json.folio')), 1200);
-deposito.nodo("Confirmar Gmail receptor", "code", 2, { jsCode: confirmarGmail }, 1440);
-deposito.nodo("Esperar que llegue a Recibidos", "dataTable", 1, fila(
-  "update", [eq("id", dato("Comprobar reserva única", "id")), eq("estado", "PREPARANDO")], {
-    estado: "ESPERANDO_BUZON", gmail_bandeja_id: json("id"),
-  },
-), 1680);
-deposito.unir("Desde el flujo de boleta", "Validar boleta DEMO", "Reservar comprobante", "Preparar solo si es nuevo",
-  "Comprobar reserva única", "Enviar al Gmail de Erick", "Confirmar Gmail receptor", "Esperar que llegue a Recibidos");
+export function crearRamasReenvio(buzon = "CONFIGURAR_GMAIL") {
+  const deposito = flujo("AtBoletaBuzonD01", "US-088 - Recibir la boleta en el Gmail intermediario");
+  deposito.nodo("Desde el flujo de boleta", "executeWorkflowTrigger", 1.1, { inputSource: "passthrough" }, 0);
+  deposito.nodo("Validar boleta DEMO", "code", 2, {
+    jsCode: validarEntrega.toString() + '\nconst filas = $input.all();\nif (filas.length !== 1) throw new Error("Se esperaba un comprobante.");\nreturn [{json: validarEntrega(filas[0].json)}];',
+  }, 240);
+  deposito.nodo("Reservar comprobante", "dataTable", 1, fila(
+    "upsert", [eq("comprobante_id", json("comprobante_id"))], { comprobante_id: json("comprobante_id") },
+  ), 480);
+  deposito.nodo("Preparar solo si es nuevo", "dataTable", 1, fila(
+    "update", [eq("comprobante_id", json("comprobante_id")), { keyName: "estado", condition: "isEmpty" }, edad("gte")], {
+      estado: "PREPARANDO", destinatario: dato("Validar boleta DEMO", "destinatario"),
+      folio: dato("Validar boleta DEMO", "folio"), pdf: dato("Validar boleta DEMO", "pdf"), xml: dato("Validar boleta DEMO", "xml"),
+    },
+  ), 720);
+  deposito.nodo("Comprobar reserva única", "code", 2, {
+    jsCode: 'const filas = $input.all();\nif (filas.length !== 1) throw new Error("Revisa las filas del comprobante antes de enviar.");\nreturn filas;',
+  }, 960);
+  deposito.nodo("Enviar al Gmail intermediario", "gmail", 2.1,
+    correo(buzon, expr('"[AlToque DEMO · Bandeja] Boleta " + $json.folio')), 1200);
+  deposito.nodo("Confirmar Gmail receptor", "code", 2, { jsCode: confirmarGmail }, 1440);
+  deposito.nodo("Esperar que llegue a Recibidos", "dataTable", 1, fila(
+    "update", [eq("id", dato("Comprobar reserva única", "id")), eq("estado", "PREPARANDO")], {
+      estado: "ESPERANDO_BUZON", gmail_bandeja_id: json("id"),
+    },
+  ), 1680);
+  deposito.unir("Desde el flujo de boleta", "Validar boleta DEMO", "Reservar comprobante", "Preparar solo si es nuevo",
+    "Comprobar reserva única", "Enviar al Gmail intermediario", "Confirmar Gmail receptor", "Esperar que llegue a Recibidos");
 
-const reenvio = flujo("AtBoletaReenvD01", "BORRADOR US-088 - Reenviar desde Gmail al cliente");
-reenvio.nodo("Inicializar solo la tabla", "manualTrigger", 1, {}, 0, -240);
-reenvio.nodo("Crear tabla de control", "dataTable", 1, {
-  resource: "table", operation: "create", tableName: nombreTabla, columns: { column: columnas }, options: { createIfNotExists: true },
-}, 240, -240);
-reenvio.unir("Inicializar solo la tabla", "Crear tabla de control");
-reenvio.nodo("Cada minuto", "scheduleTrigger", 1.2, { rule: { interval: [{ field: "minutes", minutesInterval: 1 }] } }, 0);
+  const reenvio = flujo("AtBoletaReenvD01", "BORRADOR US-088 - Reenviar desde Gmail al cliente");
+  reenvio.nodo("Inicializar solo la tabla", "manualTrigger", 1, {}, 0, -240);
+  reenvio.nodo("Crear tabla de control", "dataTable", 1, {
+    resource: "table", operation: "create", tableName: nombreTabla, columns: { column: columnas }, options: { createIfNotExists: true },
+  }, 240, -240);
+  reenvio.unir("Inicializar solo la tabla", "Crear tabla de control");
+  reenvio.nodo("Cada minuto", "scheduleTrigger", 1.2, { rule: { interval: [{ field: "minutes", minutesInterval: 1 }] } }, 0);
+  for (const [i, estado] of ["PREPARANDO", "ESPERANDO_BUZON", "ENVIANDO"].entries()) {
+    const nombre = "Vencer " + estado;
+    reenvio.nodo(nombre, "dataTable", 1, fila(
+      "update", [eq("estado", estado), edad("lt")],
+      { estado: "REVISAR", destinatario: "", pdf: "", xml: "" },
+    ), 240, (i + 1) * 180);
+    reenvio.unir("Cada minuto", nombre);
+}
 reenvio.nodo("Buscar pendientes", "dataTable", 1,
-  fila("get", [eq("estado", "ESPERANDO_BUZON")], undefined, { returnAll: true }), 240);
+  fila("get", [eq("estado", "ESPERANDO_BUZON"), edad("gte")], undefined, { returnAll: true }), 240);
 reenvio.nodo("Consultar el mensaje en Gmail", "gmail", 2.1, {
   resource: "message", operation: "get", messageId: json("gmail_bandeja_id"), simple: false, format: "metadata",
 }, 480, 0, { onError: "continueRegularOutput" });
@@ -125,7 +132,7 @@ reenvio.nodo("Detectar solo Recibidos", "code", 2, {
   jsCode: detectarRecibidos.toString() + '\nreturn detectarRecibidos($input.all(), i => $("Buscar pendientes").itemMatching(i).json);',
 }, 720);
 reenvio.nodo("Tomar el reenvío una sola vez", "dataTable", 1, fila(
-  "update", [eq("id", json("id")), eq("gmail_bandeja_id", json("gmail_bandeja_id")), eq("estado", "ESPERANDO_BUZON")],
+  "update", [eq("id", json("id")), eq("gmail_bandeja_id", json("gmail_bandeja_id")), eq("estado", "ESPERANDO_BUZON"), edad("gte")],
   { estado: "ENVIANDO" },
 ), 960);
 reenvio.nodo("Enviar boleta al cliente", "gmail", 2.1,
@@ -140,16 +147,15 @@ reenvio.nodo("Marcar enviado y limpiar datos", "dataTable", 1, fila(
 reenvio.unir("Cada minuto", "Buscar pendientes", "Consultar el mensaje en Gmail", "Detectar solo Recibidos",
   "Tomar el reenvío una sola vez", "Enviar boleta al cliente", "Confirmar Gmail del cliente", "Marcar enviado y limpiar datos");
 
-let exportacion = [deposito.datos, reenvio.datos];
-if (integrado) {
-  const ruta = new URL("../infra/n8n/flujos/boleta-nubefact.json", import.meta.url);
-  const base = JSON.parse(readFileSync(ruta, "utf8"));
-  const plantilla = integrarReenvioBoletas(base, deposito.datos, reenvio.datos, { plantilla: true });
-  plantilla.name = "US-169 - Boleta DEMO con reenvío desde Gmail";
-  plantilla.active = false;
-  delete plantilla.id;
-  delete plantilla.versionId;
-  delete plantilla.activeVersionId;
-  exportacion = [plantilla];
+return [deposito.datos, reenvio.datos];
 }
-writeFileSync(salida, JSON.stringify(exportacion, null, 2) + "\n", { flag: "wx" });
+
+if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
+  const argumentos = process.argv.slice(2);
+  const integrado = argumentos[0] === "--integrado";
+  const [salida, buzon] = argumentos.slice(integrado ? 1 : 0);
+  if (!salida) throw new Error("Indica el archivo JSON de salida.");
+  const ruta = new URL("../infra/n8n/flujos/boleta-nubefact.json", import.meta.url);
+  const exportacion = integrado ? [JSON.parse(readFileSync(ruta, "utf8"))] : crearRamasReenvio(buzon);
+  writeFileSync(salida, JSON.stringify(exportacion, null, 2) + "\n", { flag: "wx" });
+}

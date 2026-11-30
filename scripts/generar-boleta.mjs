@@ -1,10 +1,12 @@
 // Regenera el flujo importable sin credenciales ni la ruta privada de Nubefact.
 import { readFileSync, writeFileSync } from "node:fs";
 import { prepararBoleta, resultadoNubefact } from "../infra/n8n/flujos/boleta-logica.mjs";
+import { crearRamasReenvio } from "./generar-reenvio-boletas-borrador.mjs";
+import { integrarReenvioBoletas } from "./integrar-reenvio-boletas.mjs";
 
 const raiz = new URL("../infra/n8n/flujos/", import.meta.url);
 const flujo = JSON.parse(readFileSync(new URL("aviso-pago-confirmado.json", raiz), "utf8"));
-flujo.name = "US-088: boleta de prueba y correo (aviso v2)";
+flujo.name = "US-088: boleta DEMO con Gmail intermediario";
 flujo.active = false;
 flujo.settings = { executionOrder: "v1", saveDataSuccessExecution: "none", saveDataErrorExecution: "none", saveManualExecutions: false };
 const nodo = (name, type, parameters, position, extras = {}) => ({ id: name.toLowerCase().replaceAll(/[^a-z0-9]/g, "-"), name, type: `n8n-nodes-base.${type}`, typeVersion: type === "code" ? 2 : type === "httpRequest" ? 4.2 : type === "if" ? 2.2 : 1, parameters, position, ...extras });
@@ -60,4 +62,6 @@ conectar("Resultado de emisión", "Firmar resultado");
 conectar("Firmar resultado", "Guardar en AlToque");
 conectar("Guardar en AlToque", "Tiene correo y boleta");
 conectar("Tiene correo y boleta", "Enviar boleta de prueba");
-writeFileSync(new URL("boleta-nubefact.json", raiz), JSON.stringify(flujo, null, 2) + "\n");
+const [deposito, reenvio] = crearRamasReenvio();
+const integrado = integrarReenvioBoletas(flujo, deposito, reenvio, { plantilla: true });
+writeFileSync(new URL("boleta-nubefact.json", raiz), JSON.stringify(integrado, null, 2) + "\n");

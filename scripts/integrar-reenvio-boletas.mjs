@@ -1,5 +1,3 @@
-import { randomUUID } from "node:crypto";
-
 const crearReferenciaPago = [
   'const aviso = $("Preparar boleta").first().json.aviso;',
   'const resultado = $("Resultado de emisión").first().json;',
@@ -21,12 +19,32 @@ export function integrarReenvioBoletas(actual, deposito, reenvio, { plantilla = 
 
   const referencia = "Identificar destinatario del comprobante";
   const [x, y] = correo.position;
-  flujo.nodes = flujo.nodes.filter((nodo) => nodo.id !== correo.id);
+  const modo = "Usar Gmail intermediario";
+  const configuracion = flujo.nodes.find((nodo) => nodo.name === "Secreto compartido")?.parameters?.assignments?.assignments;
+  if (!Array.isArray(configuracion) || configuracion.some(({ name }) => name === "modo_entrega")) {
+    throw new Error("Cambió la configuración del flujo de boletas.");
+  }
+  configuracion.push({ id: "modo-entrega", name: "modo_entrega", value: "reenvio", type: "string" });
+  correo.position = [x + 240, y + 180];
   flujo.nodes.push({
-    id: randomUUID(), name: referencia, type: "n8n-nodes-base.code", typeVersion: 2,
-    position: [x, y], parameters: { jsCode: crearReferenciaPago },
+    id: "modo-entrega-boleta", name: modo, type: "n8n-nodes-base.if", typeVersion: 2.2,
+    position: [x, y], parameters: { conditions: {
+      options: { typeValidation: "strict", version: 2 },
+      conditions: [{
+        id: "modo-reenvio", leftValue: '={{ $("Secreto compartido").first().json.modo_entrega === "reenvio" }}',
+        rightValue: true, operator: { type: "boolean", operation: "true", singleValue: true },
+      }],
+      combinator: "and",
+    }, options: {} },
+  }, {
+    id: "referencia-reenvio-boleta", name: referencia, type: "n8n-nodes-base.code", typeVersion: 2,
+    position: [x + 240, y], parameters: { jsCode: crearReferenciaPago },
   });
-  enlaces[0].node = referencia;
+  enlaces[0].node = modo;
+  flujo.connections[modo] = { main: [
+    [{ node: referencia, type: "main", index: 0 }],
+    [{ node: correo.name, type: "main", index: 0 }],
+  ] };
 
   const agregarRama = (origen, excluir, inicioX, inicioY) => {
     const nodos = origen.nodes.filter((nodo) => !excluir.includes(nodo.name));
@@ -51,8 +69,8 @@ export function integrarReenvioBoletas(actual, deposito, reenvio, { plantilla = 
     }
   };
 
-  agregarRama(deposito, ["Desde el flujo de boleta"], x, y);
-  agregarRama(reenvio, ["Inicializar solo la tabla", "Crear tabla de control"], x, y + 400);
+  agregarRama(deposito, ["Desde el flujo de boleta"], x + 240, y);
+  agregarRama(reenvio, [], x, y + 640);
   const inicio = deposito.connections["Desde el flujo de boleta"]?.main?.[0];
   if (inicio?.length !== 1) throw new Error("No se encontró el comienzo de la entrega a Gmail.");
   flujo.connections[referencia] = { main: [structuredClone(inicio)] };
@@ -63,6 +81,9 @@ export function integrarReenvioBoletas(actual, deposito, reenvio, { plantilla = 
     if (!nombres.has(nombre) || conexiones.some((conexion) => conexion && !nombres.has(conexion.node))) {
       throw new Error("El flujo integrado contiene una conexión sin nodo.");
     }
+  }
+  if (plantilla) {
+    for (const nodo of flujo.nodes) delete nodo.credentials;
   }
   return flujo;
 }
