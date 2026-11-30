@@ -65,12 +65,12 @@ for (const [nombre, viewport] of [["escritorio", { width: 1366, height: 768 }], 
   });
 }
 
-test("US-152: el mesero no ve a Toqui", async ({ page }) => {
+test("US-163: el mesero ve su propio Toqui", async ({ page }) => {
   await page.goto("/login");
   await iniciarSesion(page, "mesero");
   await expect(page).toHaveURL(/\/mesero$/);
   await expect(page.getByRole("heading", { name: "Panel mesero", exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: TOQUI })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: TOQUI })).toBeVisible();
 });
 
 // US-153: opiniones de clientes con la base vectorial (en modo simulado no se busca ni se llama a Claude).

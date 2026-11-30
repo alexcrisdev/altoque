@@ -13,6 +13,7 @@ import type { PedidoActivo } from "@/features/mesero/pedidos-activos";
 import { ETIQUETA_ESTADO, TONO_ESTADO } from "@/features/pedidos/estados";
 import { TEXTO_LIBERACION } from "@/features/mesero/liberacion-logica";
 import { BotonAbrirSesion, BotonCerrarSesion } from "./acciones-sesion";
+import { ToquiMesero } from "@/features/ia/toqui-mesero/toqui-mesero";
 
 const horaLima = new Intl.DateTimeFormat("es-PE", {
   hour: "2-digit", minute: "2-digit", timeZone: "America/Lima",
@@ -134,6 +135,7 @@ async function MeseroPanel() {
       </section>
     </>}
     </ContenidoConservado>
+    <ToquiMesero />
   </main>;
 }
 
