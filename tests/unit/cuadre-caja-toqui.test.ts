@@ -122,6 +122,7 @@ describe("explicarCuadreAction", () => {
     const cuerpo = crear.mock.calls[0][0];
     expect(cuerpo.max_tokens).toBe(400);
     expect(cuerpo.output_config).toEqual({ effort: "low" });
+    expect(cuerpo.thinking).toEqual({ type: "disabled" }); // pensar: false
     expect(reservarConsulta).toHaveBeenCalledWith({ restauranteId: RESTAURANTE, usuarioId: "u1", funcion: "cuadre-caja" });
   });
 

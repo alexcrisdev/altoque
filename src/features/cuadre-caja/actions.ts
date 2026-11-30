@@ -57,6 +57,7 @@ export async function explicarCuadreAction(contado: unknown): Promise<RespuestaT
     instrucciones: INSTRUCCIONES,
     mensajes: [{ rol: "usuario", texto: mensajeParaToqui(datos) }],
     esfuerzo: "low",
+    pensar: false, // explicar números ya calculados no necesita razonar
     maxTokens: MAX_TOKENS,
     uso: { restauranteId: acceso.restauranteId, usuarioId: acceso.usuarioId, funcion: FUNCION_USO },
     respuestaSimulada: respuestaSimulada(datos),
