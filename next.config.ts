@@ -10,15 +10,17 @@ const cabecerasSeguridad = [
   { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
 ];
 
+const RUTAS_CON_MICROFONO = ["/cocina", "/mesero/pedido"];
+
 const nextConfig: NextConfig = {
   cacheComponents: true,
   async headers() {
     return [
       { source: "/:path*", headers: cabecerasSeguridad },
-      {
-        source: "/cocina",
+      ...RUTAS_CON_MICROFONO.map((source) => ({
+        source,
         headers: [{ key: "Permissions-Policy", value: "camera=(), microphone=(self), geolocation=()" }],
-      },
+      })),
     ];
   },
   // US-157: rutas viejas del admin → su pestaña nueva.
