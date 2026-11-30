@@ -61,3 +61,27 @@ ese caso («Revisa la cuenta de la Mesa 3») está cubierto en las pruebas unita
 Capturas: `us167-real-360.png` y `us167-real-escritorio.png` (la misma pantalla, sin otra llamada a
 Claude). En la de 360 px se ven dos superposiciones del modo desarrollo («Saltar al contenido» y el
 botón «N» de Next), que no aparecen en producción.
+
+## Prueba real con fondo inicial y `pensar: false` (29/11/2026)
+
+Mismo entorno, **solo lectura** (solo `ai_usage`). Fondo inicial S/ 100.00 y efectivo contado S/ 107.00,
+escritos en la pantalla (no se guardan).
+
+| Dato | Valor |
+|---|---|
+| Efectivo del día (base) | S/ 12.00 |
+| Fondo inicial (escrito) | S/ 100.00 |
+| Esperado en el cajón | S/ 112.00 (fondo + efectivo del día) |
+| Efectivo contado (escrito) | S/ 107.00 → ✕ **Falta dinero: S/ 5.00** |
+
+Toqui, **sin razonamiento interno** (`pensar: false`): **1 llamada, 618 tokens de entrada y 209 de
+salida**, 3.9 s, **pasó el chequeo de cifras**:
+
+> El cuadre del 29/11/2026 muestra que el efectivo esperado en el cajón es S/ 112.00 (fondo inicial
+> S/ 100.00 más S/ 12.00 del día), pero se contaron S/ 107.00. Falta dinero: la diferencia es de
+> S/ 5.00. Yape confirmado fue S/ 71.00 y tarjeta confirmada S/ 60.00. No hay cuentas pendientes por
+> revisar, así que lo primero es volver a contar el efectivo del cajón y revisar si hubo algún vuelto
+> mal dado o un pago en efectivo no registrado.
+
+Usó el fondo correctamente y no inventó cifras. Capturas: `us167-real-fondo-360.png` y
+`us167-real-fondo-escritorio.png`.
