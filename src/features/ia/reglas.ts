@@ -69,6 +69,42 @@ export function decidirCupo(conteo: { usuarioHora: number; restauranteDia: numbe
 /** Código de HU válido para el registro: minúsculas, números y guiones (igual que en la base). */
 export const FUNCION_VALIDA = /^[a-z0-9-]{1,40}$/;
 
+// ── Imagen opcional (US-166) ───────────────────────────────────────────────────────────
+
+/** Tipos de imagen que acepta preguntarAClaude y tamaño máximo (bytes reales, no base64). */
+export const TIPOS_IMAGEN = ["image/png", "image/jpeg", "image/webp"] as const;
+export type TipoImagenIA = (typeof TIPOS_IMAGEN)[number];
+export const MAX_BYTES_IMAGEN = 4 * 1024 * 1024; // la API acepta hasta 10 MB en base64 (4 MB ≈ 5.3 MB en base64)
+
+/** Imagen en base64 (sin el prefijo «data:...;base64,»). */
+export type ImagenIA = { tipo: TipoImagenIA; base64: string };
+
+const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/;
+// Primeros bytes de cada formato: el tipo declarado tiene que coincidir con el contenido.
+const FIRMAS: Record<TipoImagenIA, (b: Uint8Array) => boolean> = {
+  "image/png": (b) => b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47,
+  "image/jpeg": (b) => b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff,
+  "image/webp": (b) =>
+    String.fromCharCode(b[0], b[1], b[2], b[3]) === "RIFF" && String.fromCharCode(b[8], b[9], b[10], b[11]) === "WEBP",
+};
+
+/** Bytes reales de un texto base64 (sin decodificarlo todo). */
+export function bytesDeBase64(base64: string): number {
+  const relleno = base64.endsWith("==") ? 2 : base64.endsWith("=") ? 1 : 0;
+  return Math.floor((base64.length * 3) / 4) - relleno;
+}
+
+/** Tipo permitido, base64 válido, hasta MAX_BYTES_IMAGEN y contenido que coincide con el tipo. */
+export function imagenValida(imagen: unknown): imagen is ImagenIA {
+  if (!imagen || typeof imagen !== "object") return false;
+  const { tipo, base64 } = imagen as Partial<ImagenIA>;
+  if (typeof tipo !== "string" || !(TIPOS_IMAGEN as readonly string[]).includes(tipo)) return false;
+  if (typeof base64 !== "string" || base64.length < 16 || base64.length % 4 !== 0 || !BASE64.test(base64)) return false;
+  if (bytesDeBase64(base64) > MAX_BYTES_IMAGEN) return false;
+  const inicio = Uint8Array.from(atob(base64.slice(0, 16)), (c) => c.charCodeAt(0));
+  return FIRMAS[tipo as TipoImagenIA](inicio);
+}
+
 // ── Datos personales ───────────────────────────────────────────────────────────────────
 
 const CORREO = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;

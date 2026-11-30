@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { crearClienteAdmin } from "../../lib/supabase/admin";
 import { crearClienteServidor } from "../../lib/supabase/server";
 import { inicioDiaLima, type Billetera, type CapturaPendiente, type ResultadoCaptura } from "./capturas-logica";
+import { MENSAJE_NUMERO_INVALIDO, MENSAJE_OPERACION_DUPLICADA } from "./numero-operacion";
 import type { CuentaOnline } from "./pago-online";
 import type { CuentaACobrar } from "./pago-logica";
 
@@ -102,13 +103,19 @@ export async function firmarCaptura(restauranteId: string, id: string) {
   if (fallo) throw new Error("No se pudo abrir la captura.");
   return firma.signedUrl;
 }
-export async function verificarCaptura(id: string, resultado: ResultadoCaptura, monto: number | null, motivo: string | null = null) {
+export async function verificarCaptura(
+  id: string, resultado: ResultadoCaptura, monto: number | null, motivo: string | null = null, numeroOperacion: string | null = null,
+) {
   const db = await crearClienteServidor();
   const { data, error } = await db.rpc("verificar_pago_captura", {
     p_captura_id: id, p_resultado: resultado, p_monto_recibido: monto === null ? null : (monto / 100).toFixed(2),
     p_motivo: motivo,
+    // US-166: n.º de operación (solo al confirmar); se guarda en payments.reference.
+    p_numero_operacion: resultado === "NOT_RECEIVED" ? null : numeroOperacion,
   });
   if (error) throw new Error(error.message === "ALREADY_VERIFIED" ? "Otro cajero ya verificó este pago."
+    : error.message === "OPERACION_DUPLICADA" ? MENSAJE_OPERACION_DUPLICADA
+    : error.message === "INVALID_OPERATION_NUMBER" ? MENSAJE_NUMERO_INVALIDO
     : error.message === "PROOF_ALREADY_USED" ? "Esta imagen ya respaldó otro pago confirmado. No se puede aprobar otra vez."
     : "No se pudo verificar. Comprueba el saldo y vuelve a intentar.");
   return data as string;

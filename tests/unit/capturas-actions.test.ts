@@ -68,11 +68,11 @@ describe("US-102: permisos y validación de capturas", () => {
   });
   it("No llegó no programa aviso de pago confirmado", async () => {
     expect((await verificarCapturaAction(restaurante,id,"NOT_RECEIVED",null,"No figura el ingreso")).ok).toBe(true);
-    expect(verificarCaptura).toHaveBeenCalledWith(id,"NOT_RECEIVED",null,"No figura el ingreso"); expect(programarAvisoPago).not.toHaveBeenCalled();
+    expect(verificarCaptura).toHaveBeenCalledWith(id,"NOT_RECEIVED",null,"No figura el ingreso",null); expect(programarAvisoPago).not.toHaveBeenCalled();
   });
   it("otro monto se convierte a céntimos y el aviso solo lleva el ID del pago", async () => {
     expect((await verificarCapturaAction(restaurante,id,"OTHER","4.50")).ok).toBe(true);
-    expect(verificarCaptura).toHaveBeenCalledWith(id,"OTHER",450,null); expect(programarAvisoPago).toHaveBeenCalledWith("pago");
+    expect(verificarCaptura).toHaveBeenCalledWith(id,"OTHER",450,null,null); expect(programarAvisoPago).toHaveBeenCalledWith("pago");
   });
   it("no verifica una captura fuera de su restaurante", async () => {
     vi.mocked(listarCapturas).mockResolvedValue([]);
@@ -89,5 +89,20 @@ describe("US-102: permisos y validación de capturas", () => {
   it("no sube un archivo con cabecera JPEG falsificada", async () => {
     expect((await subirCapturaAction("token",null,formulario(new Uint8Array([255,216,255,224])))).ok).toBe(false);
     expect(guardarCaptura).not.toHaveBeenCalled();
+  });
+});
+
+describe("US-166: n.º de operación en verificarCapturaAction", () => {
+  it("normaliza y manda el n.º al confirmar; con «No llegó» no lo manda; inválido no llega a la base", async () => {
+    sesion();
+    vi.mocked(listarCapturas).mockResolvedValue([{ id }] as never);
+    vi.mocked(verificarCaptura).mockResolvedValue("pago");
+    expect((await verificarCapturaAction(restaurante, id, "COMPLETE", null, null, "1234 5678")).ok).toBe(true);
+    expect(verificarCaptura).toHaveBeenLastCalledWith(id, "COMPLETE", null, null, "12345678");
+    expect((await verificarCapturaAction(restaurante, id, "NOT_RECEIVED", null, "No figura el ingreso", "12345678")).ok).toBe(true);
+    expect(verificarCaptura).toHaveBeenLastCalledWith(id, "NOT_RECEIVED", null, "No figura el ingreso", null);
+    vi.mocked(verificarCaptura).mockClear();
+    expect(await verificarCapturaAction(restaurante, id, "COMPLETE", null, null, "12AB")).toMatchObject({ ok: false });
+    expect(verificarCaptura).not.toHaveBeenCalled();
   });
 });
