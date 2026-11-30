@@ -13,7 +13,11 @@ destinatario se compara con `restaurants.wallet_holder_name` (de US-102).
   distinto, fecha que no es de hoy, destinatario distinto) y **Posible duplicado** (naranja: n.º ya
   usado en otro pago del restaurante). **No se pudo leer** es un aviso aparte con los campos vacíos.
 - La persona siempre confirma con su botón; la IA nunca registra ni confirma un pago.
-- Componente reutilizable `VerificadorYape` (caja y, cuando Alexander lo apruebe, Cuentas del admin).
+- Componente reutilizable `VerificadorYape`: caja (cobro), Cuentas del admin (Yape por verificar) y
+  **capturas que sube el cliente** (modo CAPTURA, «🔍 Verificar con IA» en caja y en Cuentas del admin).
+  La captura del cliente se abre en el recortador desde el servidor (base64, sin URL); solo el recorte
+  va a Claude. El monto esperado sale de la base (`expected_amount`). Se confirma con «Llegó completo».
+- `pensar: false` en la llamada a Claude (sin razonamiento interno).
 - La imagen no se guarda (base ni storage) y no aparece en logs (`console`, errores ni `ai_usage`).
 
 ## Documentación oficial revisada
@@ -31,6 +35,8 @@ cambió; 4 MB de imagen ≈ 5.3 MB en base64. Sin `imagen`, la llamada queda igu
 | Comparación sin IA | `tests/unit/verificar-yape-reglas.test.ts` | Coincide, monto distinto, fecha que no es de hoy, destinatario distinto o sin titular, Posible duplicado (y con otros motivos), n.º distinto al registrado (admin), datos null, no legible, nombres cortados y siglas, valores raros, celular o correo descartados |
 | Acción de servidor | `tests/unit/verificar-yape-actions.test.ts` | roles (CAJA en cobro; OWNER/ADMIN en pago), restaurante de la sesión, cuenta o pago de otro restaurante, datos e imagen inválidos, salida estructurada + low + 400 tokens, los tres estados, modo simulado, IA caída → campos vacíos sin romper, **la imagen y su base64 no llegan a `console` ni a `ai_usage`** |
 | Componente y recorte | `tests/unit/verificar-yape-objetivo.test.ts`, `tests/unit/verificar-yape-recorte.test.ts` | datos que manda cada modo (solo ids y la captura), tipos y tamaño, dedo → fracciones, teclado, tamaño de salida |
+| Captura del cliente | `tests/unit/verificar-yape-captura-cliente.test.ts` | otro restaurante → prohibido; ya verificada, rechazada, eliminada o de 24 h o más → no disponible; base64 sin URL; monto de la base (`expected_amount`); imagen repetida u operación usada → posible duplicado; roles; sin imagen en los registros |
+| E2E captura del cliente | `tests/e2e/verificar-yape-captura-cliente.spec.ts` | el cliente sube su captura, caja toca «🔍 Verificar con IA», recorta con el dedo a 360 px, ve «Coincide» y confirma «Llegó completo» |
 | E2E (Supabase local, IA simulada) | `tests/e2e/verificar-yape.spec.ts` | a 360 px y con el **dedo** (pointer events `touch`): «Verificar captura» desactivado hasta recortar, «Coincide» rellena monto y n.º sin registrar nada, la caja registra, la misma captura otra vez → «Posible duplicado» |
 
 Resultados locales: `npm test`, `npm run typecheck`, `npm run build` y `npx eslint` en los archivos

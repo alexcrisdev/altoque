@@ -1,8 +1,10 @@
 import "server-only";
+import { crearClienteAdmin } from "../../../lib/supabase/admin";
 import { crearClienteServidor } from "../../../lib/supabase/server";
 import { titularBilletera } from "../../pago-cierre/capturas";
 import { obtenerCuentaMesa, obtenerCuentaParaLlevar } from "../../pago-cierre/cuentas";
 import type { CuentaACobrar } from "../../pago-cierre/pago-logica";
+import type { FilaCapturaCliente } from "./captura-cliente-logica";
 
 // US-166: consultas FIJAS (sin SQL de la IA), siempre filtradas por el restaurante de la sesión.
 // Usan la sesión del usuario: RLS solo deja ver pagos y cuentas de su restaurante.
@@ -52,4 +54,36 @@ export async function operacionYaUsada(restauranteId: string, numeroOperacion: s
 /** Titular del Yape del negocio (US-102), o null si no está guardado. */
 export async function titularDelYape(restauranteId: string): Promise<string | null> {
   return titularBilletera(restauranteId);
+}
+
+// ── Capturas que sube el cliente (US-102) ──────────────────────────────────────────────
+
+const BUCKET_CAPTURAS = "capturas-pago"; // bucket privado de US-102 (src/features/pago-cierre/capturas.ts)
+
+export type CapturaCliente = FilaCapturaCliente & {
+  id: string;
+  storage_path: string;
+  expected_amount: number | string;
+  wallet: "YAPE" | "PLIN";
+  duplicate: boolean;
+};
+
+/**
+ * La captura por id, con el cliente admin (el bucket y la tabla son privados). Se trae SIN filtrar
+ * por restaurante para poder distinguir «de otro restaurante» (prohibido) de «no existe»; quien
+ * llama SIEMPRE revisa estadoCapturaCliente con el restaurante de la sesión antes de usarla.
+ */
+export async function capturaCliente(id: string): Promise<CapturaCliente | null> {
+  const { data, error } = await crearClienteAdmin().from("payment_proofs")
+    .select("id, restaurant_id, status, deleted_at, created_at, storage_path, expected_amount, wallet, duplicate")
+    .eq("id", id).maybeSingle();
+  if (error) throw new Error("No se pudo consultar la captura.");
+  return (data as CapturaCliente | null) ?? null;
+}
+
+/** Bytes de la imagen guardada. Solo en memoria del servidor: no se copia ni se registra. */
+export async function bytesCapturaCliente(ruta: string): Promise<Uint8Array> {
+  const { data, error } = await crearClienteAdmin().storage.from(BUCKET_CAPTURAS).download(ruta);
+  if (error || !data) throw new Error("No se pudo abrir la captura.");
+  return new Uint8Array(await data.arrayBuffer());
 }

@@ -3,6 +3,7 @@ import { randomBytes } from "node:crypto";
 import { deflateSync } from "node:zlib";
 import { test, TOKEN_MESA, prepararCarrito, confirmarYVerificar, pedidosPropios } from "./ayuda";
 import { cuentaPropia, prepararRecuperacion, rutaAdmin, saldoVisible, textoSoles } from "./pago-ayuda";
+import { recortarConDedo } from "./recorte-ayuda";
 
 // US-166: verificador de captura de Yape con IA_SIMULADA=1 (nunca llama a Claude). Solo Supabase local.
 // El modo simulado «lee» una captura perfecta: el saldo de la cuenta, hoy, el titular del Yape del
@@ -54,18 +55,6 @@ async function subirCaptura(page: Page, captura: { name: string; mimeType: strin
   }).toPass({ timeout: 30_000 });
 }
 
-/** Arrastra con el DEDO (pointer events de tipo touch) de una fracción a otra de la zona de recorte. */
-async function recortarConDedo(page: Page, desde: [number, number], hasta: [number, number]) {
-  const zona = page.getByTestId("zona-recorte");
-  await expect(zona.getByRole("img")).toBeVisible();
-  const caja = (await zona.boundingBox())!;
-  const en = ([fx, fy]: [number, number]) => ({ clientX: caja.x + caja.width * fx, clientY: caja.y + caja.height * fy });
-  const base = { pointerId: 7, pointerType: "touch", isPrimary: true, bubbles: true, cancelable: true };
-  await zona.dispatchEvent("pointerdown", { ...base, ...en(desde), buttons: 1 });
-  await zona.dispatchEvent("pointermove", { ...base, ...en([(desde[0] + hasta[0]) / 2, (desde[1] + hasta[1]) / 2]), buttons: 1 });
-  await zona.dispatchEvent("pointermove", { ...base, ...en(hasta), buttons: 1 });
-  await zona.dispatchEvent("pointerup", { ...base, ...en(hasta), buttons: 0 });
-}
 
 test("US-166: la caja recorta con el dedo a 360 px, la IA simulada dice «Coincide» y luego «Posible duplicado»", async ({ page, pedido }) => {
   prepararRecuperacion(pedido);

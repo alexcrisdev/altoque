@@ -5,6 +5,7 @@ import { consultarCapturasAction, fotoCapturaAction, verificarCapturaAction } fr
 import { suscribirCapturas } from "./capturas-realtime";
 import { ESPERA_CONFIRMACION, excedenteCaptura, motivoRechazoCaptura, programarConfirmacion, tiempoCaptura, type CapturaPendiente, type ResultadoCaptura } from "./capturas-logica";
 import { centimosATexto, parsearSoles } from "./pago-logica";
+import { VerificadorYape } from "../ia/verificar-yape";
 
 function TarjetaCaptura({ captura, restauranteId, ahora, actualizar }: {
   captura: CapturaPendiente; restauranteId: string; ahora: number; actualizar: () => void;
@@ -62,6 +63,9 @@ function TarjetaCaptura({ captura, restauranteId, ahora, actualizar }: {
       <img src={foto} alt={`Captura de pago de ${captura.titulo}`} className="max-h-80 w-full object-contain" referrerPolicy="no-referrer" />
     </a>}
     {errorFoto && <p role="status">{errorFoto}</p>}
+    {/* US-166: la IA lee el RECORTE de esta captura y compara; la caja decide con sus botones de abajo. */}
+    <VerificadorYape objetivo={{ modo: "CAPTURA", capturaId: captura.id }} botonConfirmar="Llegó completo"
+      idTitulo={`verificar-ia-${captura.id}`} />
     <p className="text-sm font-semibold">Confirma con la notificación de tu Yape/Plin, no solo con esta foto.</p>
     {pendiente ? <div role="status" className="space-y-2">
       <p>{pendiente.resultado === "NOT_RECEIVED" ? "Registrando rechazo" : "Confirmando"} en {Math.max(0, Math.ceil((pendiente.vence - ahora) / 1000))} s</p>

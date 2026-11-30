@@ -63,6 +63,13 @@ describe("compararCaptura: tres estados", () => {
     expect(v.motivos).toHaveLength(2);
   });
 
+  it("imagen ya subida antes en otra captura (US-102) → Posible duplicado, aunque el n.º sea nuevo", () => {
+    expect(comparar({}, { imagenRepetida: true })).toMatchObject({
+      estado: "POSIBLE_DUPLICADO", texto: "Posible duplicado: esta imagen ya se subió antes en otra captura",
+    });
+    expect(comparar({}, { imagenRepetida: true, operacionRepetida: true }).motivos).toHaveLength(2);
+  });
+
   it("modo admin: el n.º debe ser el registrado en el Yape que se verifica", () => {
     expect(comparar({}, { operacionRegistrada: "12345678" }).estado).toBe("COINCIDE");
     expect(comparar({}, { operacionRegistrada: "87654321" }).texto)

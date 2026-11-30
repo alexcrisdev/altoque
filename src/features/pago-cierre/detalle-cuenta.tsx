@@ -56,6 +56,13 @@ function FilaPago({ pago, verificacion }: { pago: PagoCuenta; verificacion?: Ver
         <span className="shrink-0 font-semibold tabular-nums">{soles(pago.montoCentimos)}</span>
       </div>
       {verificable && pago.capturaId && verificacion?.puedeVerificar && <p className="mt-2"><a href="/caja" className="font-semibold underline">Verificar captura Yape/Plin en caja</a></p>}
+      {/* US-166: en Cuentas del admin la IA también lee la captura del cliente; se confirma en caja. */}
+      {verificable && pago.capturaId && verificacion?.verificadorIA && (
+        <div className="mt-2">
+          <VerificadorYape objetivo={{ modo: "CAPTURA", capturaId: pago.capturaId }} botonConfirmar="Llegó completo (en caja)"
+            idTitulo={`verificar-ia-${pago.capturaId}`} />
+        </div>
+      )}
       {verificable && !pago.capturaId && verificacion?.puedeVerificar && !esPagoPropio(pago.registradoPorId, verificacion.usuarioId) && (
         <>
           {/* US-166: la IA compara la captura con este Yape; la persona decide con sus botones de siempre. */}

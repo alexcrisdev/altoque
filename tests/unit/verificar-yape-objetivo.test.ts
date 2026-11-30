@@ -14,6 +14,12 @@ describe("datosVerificacion", () => {
     expect((d.get("captura") as Blob).type).toBe("image/webp");
   });
 
+  it("captura del cliente (CAPTURA): solo el id de la captura; el monto lo saca la base", () => {
+    const d = datosVerificacion({ modo: "CAPTURA", capturaId: "k1" }, CAPTURA);
+    expect([...d.keys()].sort()).toEqual(["captura", "capturaId", "modo"]);
+    expect(d.get("capturaId")).toBe("k1");
+  });
+
   it("Cuentas del admin (PAGO): solo el id del Yape por verificar", () => {
     const d = datosVerificacion({ modo: "PAGO", pagoId: "p1" }, CAPTURA);
     expect([...d.keys()].sort()).toEqual(["captura", "modo", "pagoId"]);

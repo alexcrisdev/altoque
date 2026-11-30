@@ -17,6 +17,14 @@ import {
 
 export type Recorte = { imagen: Blob };
 
+/** Imagen que ya trae el servidor (captura del cliente, US-102), en base64. */
+export type ImagenInicial = { tipo: "image/png" | "image/jpeg" | "image/webp"; base64: string };
+
+/** base64 → Blob, sin pasar por URLs ni por el HTML de la página. */
+function aBlobDesdeBase64({ tipo, base64 }: ImagenInicial): Blob {
+  return new Blob([Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))], { type: tipo });
+}
+
 async function aBlob(canvas: HTMLCanvasElement): Promise<Blob | null> {
   for (const calidad of [0.9, 0.8, 0.7, 0.6, 0.5]) {
     let blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, "image/webp", calidad));
@@ -35,9 +43,11 @@ function pintar(lienzo: HTMLCanvasElement | null, fuente: ImageBitmap | HTMLCanv
   lienzo.getContext("2d")?.drawImage(fuente, 0, 0);
 }
 
-export function RecortarCaptura({ alRecortar, deshabilitado = false }: {
+export function RecortarCaptura({ alRecortar, deshabilitado = false, imagenInicial }: {
   alRecortar: (recorte: Recorte | null) => void;
   deshabilitado?: boolean;
+  /** Si viene, se abre directo en el recortador y no se pide archivo. */
+  imagenInicial?: ImagenInicial;
 }) {
   const [original, setOriginal] = useState<ImageBitmap | null>(null);
   const [recortado, setRecortado] = useState<HTMLCanvasElement | null>(null);
@@ -97,6 +107,16 @@ export function RecortarCaptura({ alRecortar, deshabilitado = false }: {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- solo al montar
   }, []);
 
+  // Captura del cliente que trae el servidor: se decodifica y queda lista para recortar.
+  useEffect(() => {
+    if (!imagenInicial) return;
+    let activo = true;
+    createImageBitmap(aBlobDesdeBase64(imagenInicial))
+      .then((bitmap) => { if (activo) cambiarOriginal(bitmap); else bitmap.close(); })
+      .catch(() => { if (activo) setError("No pudimos abrir esa captura."); });
+    return () => { activo = false; };
+  }, [imagenInicial]);
+
   const punto = (e: React.PointerEvent) => aFraccion(e.clientX, e.clientY, e.currentTarget.getBoundingClientRect());
 
   function bajar(e: React.PointerEvent<HTMLDivElement>) {
@@ -152,7 +172,7 @@ export function RecortarCaptura({ alRecortar, deshabilitado = false }: {
 
   return (
     <div className="grid gap-3">
-      <label className="block text-sm font-medium">
+      {!imagenInicial && <label className="block text-sm font-medium">
         Captura del Yape (PNG, JPG o WEBP, hasta 4 MB)
         <input
           ref={entradaRef}
@@ -162,7 +182,7 @@ export function RecortarCaptura({ alRecortar, deshabilitado = false }: {
           disabled={deshabilitado}
           className="mt-1 block w-full min-h-11 text-sm file:mr-3 file:min-h-11 file:rounded-lg file:border file:border-borde file:bg-superficie-suave file:px-3"
         />
-      </label>
+      </label>}
 
       {error && <p role="alert" className="text-peligro-texto">{error}</p>}
 

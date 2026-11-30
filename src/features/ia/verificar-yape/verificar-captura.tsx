@@ -2,9 +2,9 @@
 
 import { useState, useTransition } from "react";
 import { Boton } from "@/components/ui";
-import { verificarCapturaYapeAction } from "./actions";
+import { cargarCapturaClienteAction, verificarCapturaYapeAction } from "./actions";
 import { datosVerificacion, type ObjetivoVerificacion } from "./objetivo";
-import { RecortarCaptura, type Recorte } from "./recortar-captura";
+import { RecortarCaptura, type ImagenInicial, type Recorte } from "./recortar-captura";
 import { LECTURA_VACIA, MENSAJE_SIN_IA, type LecturaCaptura, type Veredicto } from "./reglas";
 
 // US-166: componente REUTILIZABLE. La IA PROPONE lo leído de la captura recortada y dice si coincide;
@@ -36,6 +36,9 @@ export function VerificadorYape({ objetivo, alLeer, editado = false, botonConfir
   const [veredicto, setVeredicto] = useState<Veredicto | null>(null);
   const [aviso, setAviso] = useState("");
   const [verificando, startTransition] = useTransition();
+  // Modo CAPTURA: la captura del cliente se trae del servidor al tocar «Verificar con IA».
+  const [captura, setCaptura] = useState<{ imagen: ImagenInicial; billetera: "Yape" | "Plin" } | null>(null);
+  const [cargando, startCargar] = useTransition();
 
   function alRecortar(nuevo: Recorte | null) {
     setRecorte(nuevo);
@@ -66,15 +69,44 @@ export function VerificadorYape({ objetivo, alLeer, editado = false, botonConfir
     });
   }
 
+  function abrirCaptura() {
+    if (objetivo.modo !== "CAPTURA") return;
+    setAviso("");
+    startCargar(async () => {
+      try {
+        const r = await cargarCapturaClienteAction(objetivo.capturaId);
+        if (r.ok) setCaptura({ imagen: r.imagen, billetera: r.billetera });
+        else setAviso(r.mensaje);
+      } catch {
+        setAviso("No se pudo abrir la captura. Intenta de nuevo.");
+      }
+    });
+  }
+
+  if (objetivo.modo === "CAPTURA" && !captura) {
+    return (
+      <div className="grid gap-2">
+        <Boton type="button" variante="secundario" onClick={abrirCaptura} cargando={cargando} className="justify-self-start">
+          {cargando ? "Abriendo captura…" : "🔍 Verificar con IA"}
+        </Boton>
+        {aviso && <p role="status" className="text-sm">{aviso}</p>}
+      </div>
+    );
+  }
+
   return (
     <section aria-labelledby={idTitulo} className="rounded-xl border border-borde bg-superficie-suave p-4">
-      <h3 id={idTitulo} className="font-semibold">Verificar captura con IA (opcional)</h3>
+      <h3 id={idTitulo} className="font-semibold">
+        {captura ? `Verificar captura de ${captura.billetera} con IA` : "Verificar captura con IA (opcional)"}
+      </h3>
       <p className="mt-1 text-sm text-texto-suave">
-        Sube la captura que te muestra el cliente y recórtala. La IA solo propone: tú revisas y confirmas.
+        {captura
+          ? "Recorta solo el monto, el destinatario, la fecha y el n.º de operación: el nombre y el celular del cliente no van a la IA."
+          : "Sube la captura que te muestra el cliente y recórtala. La IA solo propone: tú revisas y confirmas."}
       </p>
 
       <div className="mt-3 grid gap-3">
-        <RecortarCaptura alRecortar={alRecortar} deshabilitado={verificando} />
+        <RecortarCaptura alRecortar={alRecortar} deshabilitado={verificando} imagenInicial={captura?.imagen} />
         <Boton type="button" onClick={verificar} disabled={!recorte || verificando} cargando={verificando}>
           {verificando ? "Verificando…" : "Verificar captura"}
         </Boton>

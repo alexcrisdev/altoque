@@ -338,7 +338,8 @@ base ni en storage y no aparece en ningún log (`console`, errores ni `ai_usage`
 | Qué | Dónde |
 |---|---|
 | Imagen opcional en la puerta común | `preguntarAClaude({ ..., imagen: { tipo, base64 } })`: png, jpg o webp de hasta 4 MB (`TIPOS_IMAGEN`, `MAX_BYTES_IMAGEN` e `imagenValida` en `reglas.ts`). Bloque `image` con `source: { type: "base64", media_type, data }` antes del texto del último mensaje, como indica la guía oficial de visión (la API acepta hasta 10 MB en base64 y 8000×8000 px). No cuenta en `MAX_CARACTERES`; el servidor revisa tipo, tamaño y que el contenido sea de ese tipo. Sin `imagen`, nada cambia. |
-| Componente reutilizable | `import { VerificadorYape } from "@/features/ia/verificar-yape"` con `objetivo={{ modo: "COBRO", cuenta }}` (caja) o `{{ modo: "PAGO", pagoId }}` (Yape «Por verificar», OWNER o ADMIN) y `botonConfirmar` |
+| Componente reutilizable | `import { VerificadorYape } from "@/features/ia/verificar-yape"` con `objetivo={{ modo: "COBRO", cuenta }}` (caja), `{{ modo: "PAGO", pagoId }}` (Yape «Por verificar», OWNER o ADMIN) o `{{ modo: "CAPTURA", capturaId }}` (captura que subió el cliente, CASHIER, OWNER o ADMIN) y `botonConfirmar` |
+| Captura del cliente (US-102) | «🔍 Verificar con IA» en cada captura pendiente de caja y en Cuentas del admin. `cargarCapturaClienteAction` valida rol, restaurante de la sesión, PENDING, sin eliminar y menos de 24 h (`estadoCapturaCliente`), la descarga del bucket privado en el servidor y la manda en base64 al recortador (una URL firmada de otro dominio bloquearía el canvas). El recorte sigue siendo obligatorio: **la imagen completa nunca va a la IA**. El monto esperado es `expected_amount` de la base; «Posible duplicado» también si US-102 marcó la imagen como repetida. Se confirma con «Llegó completo» / «No llegó», como siempre (en caja). |
 | Esquema, instrucciones y comparación (sin IA) | `src/features/ia/verificar-yape/reglas.ts` → `leerRespuesta`, `coincideDestinatario`, `compararCaptura` |
 | Acción de servidor (rol y restaurante de la sesión; cuenta o pago de ese restaurante) | `src/features/ia/verificar-yape/actions.ts` → `verificarCapturaYapeAction` |
 | Saldo, Yape pendiente, n.º repetido (`payments.reference`) y titular (`restaurants.wallet_holder_name`) | `src/features/ia/verificar-yape/datos.ts` (consultas fijas) |
@@ -360,7 +361,7 @@ El destinatario se compara sin tildes ni mayúsculas y acepta nombres cortados (
 Pérez López»). Si el restaurante no tiene titular guardado, se muestra «Destinatario en la captura:
 …, verifica que sea el Yape del negocio» y no cambia el estado.
 
-Reglas: esfuerzo `"low"`, `maxTokens: 400`, código de uso `verificar-yape`. Lo que dice Claude se
+Reglas: esfuerzo `"low"`, `pensar: false` (sin razonamiento interno: todo el tope queda para el JSON), `maxTokens: 400`, código de uso `verificar-yape`. Lo que dice Claude se
 valida campo por campo; un n.º de operación que parece celular o correo se descarta y al destinatario
 se le quitan números. En modo simulado la «lectura» es perfecta (monto esperado, hoy, el titular y un
 n.º de 8 dígitos que sale de la imagen): así el E2E prueba «Coincide» y, verificando otra vez la misma
