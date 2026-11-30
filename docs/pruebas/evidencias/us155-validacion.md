@@ -179,3 +179,54 @@ Ahora la consulta usa `orders!payments_order_id_fkey(order_number)`.
 
 `us155-hoy-*`, `us155-7-dias-*` y `us155-resumen-ia-*` (modo prueba). Las ventas de las capturas son **datos demo
 solo en la base local** (pedidos «Demo US-155», Pollería), creados con un script y borrados después.
+
+## Dashboard personalizable (mejora posterior)
+
+Cada dueño o admin elige qué tarjetas ve y en qué orden; Toqui puede armarle el tablero.
+
+- **«⚙ Personalizar»** junto al período: panel lateral en escritorio y hoja inferior a 360 px. Vistas rápidas
+  (Completo, Ventas, Cocina, Clientes), casillas con etiqueta y botones ↑ ↓ con `aria-label` («Subir Ventas»).
+  «Guardar» aplica y guarda (aviso «Guardado.» con `role="status"`); «Restablecer» vuelve a «Completo». Sin guardar,
+  nada cambia.
+- **Catálogo fijo** (`src/features/dashboard/tarjetas.ts`): 16 tarjetas con id estable. Las «solo Hoy» (alertas,
+  mesas en vivo, actividad) no se ven en 7/30 días aunque estén marcadas (el panel lo dice). Las 5 cifras siguen en
+  una fila compacta y las que quedan ocupan el espacio.
+- **Más rápido:** `obtenerDashboard` solo hace las consultas de las tarjetas visibles (ventas, pedidos, cocina,
+  satisfacción, platos, en vivo). Si «Resumen de IA» está oculto, no se llama a Claude. Con solo el mapa de calor no
+  se hace ninguna consulta del Dashboard (ni la de pedidos de prueba).
+- **Caché de períodos cerrados por grupo:** clave restaurante + rango + grupo de consultas (no depende de las tarjetas
+  elegidas); todos los grupos con la misma etiqueta `etiquetaDashboard(restauranteId)`, así cancelar o devolver
+  sigue limpiando todo.
+- **Toqui arma el tablero:** palabras clave primero («muéstrame solo ventas y cocina», «quita el mapa de calor»,
+  «arma mi dashboard para la cocina»); si no alcanzan, Claude con salida estructurada (solo ids del catálogo como
+  `enum` y una frase), `pensar: false`, esfuerzo low, 200 tokens, solo ids y nombres de tarjetas. Toqui propone con
+  «Aplicar» y «Cancelar»: nada cambia hasta «Aplicar» (que guarda igual que el panel y, si no está en el Dashboard,
+  lleva allá). Si falla: «Puedes elegir tus tarjetas en ⚙ Personalizar».
+- **Tutorial** «Personalizar mi dashboard» y lupa para «⚙ Personalizar» y las vistas rápidas. Si un tutorial busca
+  una tarjeta oculta, Toqui avisa «Esta tarjeta está oculta: actívala en ⚙ Personalizar» en vez de trabarse.
+
+**Migración** `20261130160000_us155_dashboard_preferencias.sql` (aditiva, NO aplicada en la base compartida): tabla
+`dashboard_preferences` (user_id, restaurant_id, cards text[] en orden, updated_at), clave (user_id, restaurant_id),
+check de forma (1 a 32 ids, sin repetidos, minúsculas) con `private.us155_tarjetas_validas` (ejecutable también por
+`service_role`: el check corre con los permisos de quien guarda), `updated_at` lo pone la base, y RLS: cada usuario
+solo lee y escribe SUS filas en un restaurante donde es OWNER o ADMIN activo. Sin fila = «Completo».
+
+**Prueba real con Claude (una vez):** «arma mi dashboard para revisar rápido si la atención está fallando» → «Te
+propongo: Alertas, Mesas en vivo, Tiempo de cocina, Tiempos de cocina por etapa, Satisfacción, Pedidos, Ventas,
+Actividad y tiempos de hoy, Gráfico de ventas, Top 5 más vendidos. Prioriza alertas, mesas y tiempos de cocina para
+detectar fallas de atención rápido.» → **1455 tokens de entrada, 109 de salida** (`toqui-tablero`).
+
+| Prueba | Resultado |
+|---|---|
+| `tests/unit/dashboard-personalizable.test.ts` (catálogo, validación de ids, vistas, «solo Hoy», consultas por tarjeta, combinar grupos, palabras clave de Toqui, lectura de Claude, aviso de tarjeta oculta, tutorial) | 13 OK |
+| `tests/unit/dashboard-consultas-visibles.test.ts` (qué consultas hace `obtenerDashboard` según las tarjetas) | 4 OK |
+| `tests/rls/us155-preferencias.test.ts` (servicio inserta sin error; nadie lee ni cambia filas ajenas; mesero y otro restaurante no pueden guardar; listas mal formadas rechazadas) | 4 OK |
+| `tests/e2e/us155-personalizable.spec.ts` (ocultar y ordenar → recargar; vista Cocina y «solo Hoy» en 7 días; Toqui «Aplicar» y «Cancelar»; «Aplicar» desde otra pantalla lleva al Dashboard) | 4 OK |
+| `npm test` · integración local · E2E completo | 2269 · 230 · 61 OK (1 omitida: boleta) |
+
+Pruebas que cambiaron: `tests/unit/us155-dashboard.test.ts` (la `key` del resumen ahora está en
+`vista/tarjetas-dashboard.tsx`), `tests/unit/tutoriales-data-tour.test.ts` (el Dashboard `/admin` también cuenta como
+pantalla del admin para el tutorial nuevo), `tests/unit/tutoriales-toqui.test.ts` y `tests/unit/admin-5-pestanas.test.ts`
+(grupo de tutoriales «Dashboard»).
+
+Capturas: `us155-personalizar-panel-*`, `us155-vista-cocina-*` y `us155-toqui-propuesta-*` (360 px y escritorio).
