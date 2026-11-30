@@ -64,7 +64,10 @@ async function Dashboard({ searchParams }: Pick<PageProps<"/admin">, "searchPara
       ) : (
         <>
           {c.periodo.tipo === "hoy" && <ActualizacionAutomatica segundos={20} />}
-          <Suspense fallback={<MarcoResumen><p className="text-sm text-texto-suave" role="status">Preparando el resumen…</p></MarcoResumen>}>
+          {/* US-155: key por período. Al cambiar de período es un bloque nuevo: muestra «Preparando el
+              resumen…» y no frena el resto (sin key, el cambio esperaba también a la IA). */}
+          <Suspense key={`${c.periodo.tipo}:${c.periodo.desde}:${c.periodo.hasta}`}
+            fallback={<MarcoResumen><p className="text-sm text-texto-suave" role="status">Preparando el resumen…</p></MarcoResumen>}>
             <ResumenIASeccion consulta={consulta} />
           </Suspense>
 
