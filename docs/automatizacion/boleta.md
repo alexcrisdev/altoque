@@ -31,8 +31,10 @@ exclusivamente para una empresa Nubefact en modo DEMO. No activar producción.
 6. El resultado firmado vuelve a AlToque. La ruta actualiza exclusivamente la
    reserva existente a `EMITIDO` o `ERROR`. Repetirlo conserva su ID y número;
    un número distinto o cambiar enlaces ya emitidos se rechaza.
-7. Si existe correo y se guardó un resultado emitido, Gmail envía los enlaces
-   PDF/XML con asunto «Tu boleta de prueba – nombre del restaurante».
+7. Si existe correo y se guardó un resultado emitido, n8n envía los enlaces
+   PDF/XML al Gmail intermediario. La cola consulta ese mensaje por su ID.
+   Cuando aparece en Recibidos, n8n envía los enlaces al correo que el cliente
+   dejó al pagar. El contenido de otros mensajes del buzón no se usa.
 8. Caja muestra «Boleta BBB1-N (prueba) · Ver PDF» y el aviso sin valor tributario.
    Una reserva pendiente o con error conserva el pago y explica su estado.
 
@@ -120,6 +122,17 @@ DEMO. Esa comprobación humana es obligatoria antes de habilitar el flujo.
   igual a `N8N_WEBHOOK_SECRET` del servidor AlToque. La plantilla está vacía.
   Cambiar `demo_confirmado` a `true` solo después de verificar el modo DEMO y
   la configuración de serie/correlativo. Su valor inicial es `false`.
+- En **Enviar al Gmail intermediario**, sustituir `CONFIGURAR_GMAIL` por el
+  buzón DEMO y asignar su credencial OAuth. Usar la misma credencial en
+  **Consultar el mensaje en Gmail**, **Enviar boleta al cliente** y
+  **Enviar boleta de prueba**. Si Google mantiene la app en Testing, volver a
+  autorizar la credencial tras vencer el acceso de siete días. [Google OAuth](https://support.google.com/cloud/answer/15549945?hl=en)
+- Ejecutar manualmente **Inicializar solo la tabla** para crear
+  `altoque_boletas_reenvio_demo` en el mismo proyecto de n8n. Si ya existe,
+  conservar sus filas para que los comprobantes procesados no se reenvíen.
+- Mantener `modo_entrega` en `reenvio` en **Secreto compartido** para usar el
+  Gmail intermediario. Verificar que los nodos de tabla reconocen el nombre
+  `altoque_boletas_reenvio_demo` en ese mismo proyecto.
 - En **Guardar en AlToque**, el destino local es
   `http://host.docker.internal:3000/api/n8n/comprobantes`. Para un servidor
   desplegado usar su URL HTTPS. No utilizar una dirección enviada en el evento.
@@ -131,7 +144,8 @@ DEMO. Esa comprobación humana es obligatoria antes de habilitar el flujo.
   guardado de ejecuciones en la plantilla porque contienen el correo opcional.
   No exportar una instancia configurada sin retirar secretos y credenciales.
 
-El flujo importable se regenera con `node scripts/generar-boleta.mjs`.
+El archivo que se importa y revisa es `infra/n8n/flujos/boleta-nubefact.json`.
+Para regenerarlo después de un cambio en la plantilla, ejecutar `node scripts/generar-boleta.mjs`.
 La lógica de importes vive en `infra/n8n/flujos/boleta-logica.mjs` y está cubierta
 por Vitest; no hay que instalar librerías adicionales.
 
@@ -157,22 +171,45 @@ inexistente, 413 tamaño, 503 fallo temporal. No devuelve correos ni errores int
    demo locales, serie configurada y secreto HMAC efímero. Comprueba el correo,
    pago, reserva, rechazo sin firma, callback repetido y caja a 390 px usando
    enlaces simulados. No llama a Nubefact ni envía correo.
-4. Tras revisión de Alexander y configuración DEMO, acordar una prueba real
-   controlada: crear un pedido ficticio menor de S/ 700 y pagar parcialmente.
-   No debe reservar ni emitir todavía. Completar el pago con un correo propio
-   voluntario; comprobar una reserva, PDF/XML y el correo recibido.
-5. En caja recargar la cuenta: verificar serie/número, «Ver PDF» y el aviso
-   sin valor tributario. Repetir el aviso con firma nueva: debe reutilizar la
-   misma reserva y consultar la misma boleta, sin consumir otro correlativo.
-6. Repetir sin correo: se obtiene boleta sin enviar Gmail. Simular fallo del
-   proveedor/callback solo en local; el pago no se revierte.
+4. Desde una Preview conectada al webhook DEMO, crear un pedido menor de S/ 700
+   marcado «Prueba US-088». Pagar con un buzón de prueba distinto del Gmail
+   intermediario. Verificar primero la entrega al intermediario y después la del
+   cliente de prueba. La fila termina `ENVIADO` y deja vacíos el correo y los enlaces.
+5. En caja verificar serie, número, «Ver PDF» y el aviso sin valor tributario.
+   Repetir el mismo aviso firmado con fecha nueva. Debe mantenerse una única
+   boleta y un solo correo para el cliente. Guardar evidencias con ambas
+   direcciones ocultas y cancelar el pedido de prueba conservando el registro.
+6. Repetir sin correo para verificar que el cobro funciona y no se reserva una
+   boleta. Simular fallos del proveedor o callback únicamente en local.
 
 La entrega del aviso sigue siendo el mecanismo de US-086: no hay cola ni reintento
 automático. Si falla, revisar la reserva y reenviar el aviso desde el servidor
 con HMAC y fecha nuevos, conservando pago/serie/número. Nunca incrementar el
-número manualmente para reintentar. Un reenvío ya emitido se omite; si se reejecuta
-manualmente una ejecución anterior completa, podría volver a enviar el correo,
-aunque no duplique la boleta. No se garantiza envío de correo exactamente una vez.
+número manualmente para reintentar. La fila de n8n registra el ID del comprobante
+para omitir reenvíos de reservas ya procesadas.
+
+## Revisar un envío trabado
+
+| Estado | Qué significa |
+| --- | --- |
+| `PREPARANDO` | La fila se reservó y sigue pendiente la confirmación de Gmail del envío al intermediario. |
+| `ESPERANDO_BUZON` | Gmail confirmó el envío al intermediario. La cola espera ver ese ID en Recibidos. |
+| `ENVIANDO` | La cola tomó la fila para enviarla al cliente. Si Gmail devuelve un error o se interrumpe la ejecución, revisar Enviados antes de intentar otro correo. |
+| `ENVIADO` | Gmail confirmó el envío al cliente. El correo y los enlaces se vacían. |
+| `REVISAR` | La fila quedó pendiente durante más de 24 h desde su creación. n8n borra el correo y los enlaces. El estado y el ID sirven para revisar la boleta sin reenviarla automáticamente. |
+
+Las reejecuciones deben comenzar en el webhook con la misma reserva. Evitar
+reejecutar manualmente un nodo Gmail que pudo haber enviado el mensaje.
+
+## Volver al envío directo en la demo
+
+1. Despublicar el flujo y esperar a que terminen sus ejecuciones en curso.
+2. En **Secreto compartido**, poner `modo_entrega` en `directo`. Desconectar
+   únicamente la salida de **Cada minuto** hacia **Buscar pendientes** para
+   detener los reenvíos en cola. Conservar las conexiones hacia **Vencer…**.
+3. Confirmar la credencial en **Enviar boleta de prueba** y publicar el mismo
+   flujo con la misma ruta. Revisar los envíos anteriores en Gmail antes de
+   volver a disparar sus avisos para evitar copias repetidas.
 
 Los resultados y pendientes reales se registran en
 [la evidencia de US-088](../pruebas/evidencias/us088-validacion.md).

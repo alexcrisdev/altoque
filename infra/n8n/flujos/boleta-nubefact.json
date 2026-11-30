@@ -1,5 +1,5 @@
 {
-  "name": "US-088: boleta de prueba y correo (aviso v2)",
+  "name": "US-088: boleta DEMO con Gmail intermediario",
   "active": false,
   "nodes": [
     {
@@ -42,6 +42,12 @@
               "name": "demo_confirmado",
               "value": false,
               "type": "boolean"
+            },
+            {
+              "id": "modo-entrega",
+              "name": "modo_entrega",
+              "value": "reenvio",
+              "type": "string"
             }
           ]
         },
@@ -364,8 +370,8 @@
       "type": "n8n-nodes-base.gmail",
       "typeVersion": 2.1,
       "position": [
-        3360,
-        0
+        3600,
+        180
       ],
       "parameters": {
         "resource": "message",
@@ -379,6 +385,644 @@
         }
       },
       "onError": "continueErrorOutput"
+    },
+    {
+      "id": "modo-entrega-boleta",
+      "name": "Usar Gmail intermediario",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3360,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "modo-reenvio",
+              "leftValue": "={{ $(\"Secreto compartido\").first().json.modo_entrega === \"reenvio\" }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "referencia-reenvio-boleta",
+      "name": "Identificar destinatario del comprobante",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3600,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const aviso = $(\"Preparar boleta\").first().json.aviso;\nconst resultado = $(\"Resultado de emisión\").first().json;\nreturn [{json: {\n  comprobante_id: aviso.comprobante.id, is_test: aviso.comprobante.is_test,\n  destinatario: aviso.cliente?.correo, estado: resultado.estado,\n  serie: resultado.serie, numero: resultado.numero, pdf: resultado.enlace_pdf, xml: resultado.enlace_xml,\n}}];"
+      }
+    },
+    {
+      "id": "AtBoletaBuzonD01-1",
+      "name": "Validar boleta DEMO",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "function validarEntrega(datos) {\r\n  if (\r\n    datos.is_test !== true || datos.estado !== \"EMITIDO\"\r\n    || typeof datos.comprobante_id !== \"string\" || !/^[\\da-f]{8}-(?:[\\da-f]{4}-){3}[\\da-f]{12}$/i.test(datos.comprobante_id)\r\n    || typeof datos.serie !== \"string\" || !/^B[A-Z0-9]{3}$/.test(datos.serie)\r\n    || !Number.isSafeInteger(datos.numero) || datos.numero < 1 || datos.numero > 99999999\r\n    || typeof datos.destinatario !== \"string\" || datos.destinatario.length > 254\r\n    || !/^[^@\\s,;<>]+@[^@\\s,;<>]+\\.[^@\\s,;<>]+$/.test(datos.destinatario)\r\n  ) throw new Error(\"Entrega DEMO inválida.\");\r\n  for (const enlace of [datos.pdf, datos.xml]) {\r\n    if (typeof enlace !== \"string\" || enlace.length > 2048 || !/^https:\\/\\/[a-z0-9.-]+(?::443)?\\/[^\\s]+$/i.test(enlace)) {\r\n      throw new Error(\"Enlace de comprobante inválido.\");\r\n    }\r\n  }\r\n  return {\r\n    comprobante_id: datos.comprobante_id.toLowerCase(), destinatario: datos.destinatario,\r\n    folio: datos.serie + \"-\" + datos.numero, pdf: datos.pdf, xml: datos.xml,\r\n  };\r\n}\nconst filas = $input.all();\nif (filas.length !== 1) throw new Error(\"Se esperaba un comprobante.\");\nreturn [{json: validarEntrega(filas[0].json)}];"
+      },
+      "position": [
+        3840,
+        0
+      ]
+    },
+    {
+      "id": "AtBoletaBuzonD01-2",
+      "name": "Reservar comprobante",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "altoque_boletas_reenvio_demo"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "comprobante_id",
+              "keyValue": "={{ $json.comprobante_id }}",
+              "condition": "eq"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "comprobante_id": "={{ $json.comprobante_id }}"
+          }
+        }
+      },
+      "position": [
+        4080,
+        0
+      ]
+    },
+    {
+      "id": "AtBoletaBuzonD01-3",
+      "name": "Preparar solo si es nuevo",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "altoque_boletas_reenvio_demo"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "comprobante_id",
+              "keyValue": "={{ $json.comprobante_id }}",
+              "condition": "eq"
+            },
+            {
+              "keyName": "estado",
+              "condition": "isEmpty"
+            },
+            {
+              "keyName": "createdAt",
+              "keyValue": "={{ $now.minus({ hours: 24 }).toISO() }}",
+              "condition": "gte"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "estado": "PREPARANDO",
+            "destinatario": "={{ $(\"Validar boleta DEMO\").item.json.destinatario }}",
+            "folio": "={{ $(\"Validar boleta DEMO\").item.json.folio }}",
+            "pdf": "={{ $(\"Validar boleta DEMO\").item.json.pdf }}",
+            "xml": "={{ $(\"Validar boleta DEMO\").item.json.xml }}"
+          }
+        }
+      },
+      "position": [
+        4320,
+        0
+      ]
+    },
+    {
+      "id": "AtBoletaBuzonD01-4",
+      "name": "Comprobar reserva única",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "const filas = $input.all();\nif (filas.length !== 1) throw new Error(\"Revisa las filas del comprobante antes de enviar.\");\nreturn filas;"
+      },
+      "position": [
+        4560,
+        0
+      ]
+    },
+    {
+      "id": "AtBoletaBuzonD01-5",
+      "name": "Enviar al Gmail intermediario",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "parameters": {
+        "resource": "message",
+        "operation": "send",
+        "sendTo": "CONFIGURAR_GMAIL",
+        "subject": "={{ \"[AlToque DEMO · Bandeja] Boleta \" + $json.folio }}",
+        "emailType": "text",
+        "message": "={{ [\"Comprobante de prueba, sin valor tributario.\", \"Boleta \" + $json.folio, \"PDF: \" + $json.pdf, \"XML: \" + $json.xml].join(\"\\n\") }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "position": [
+        4800,
+        0
+      ]
+    },
+    {
+      "id": "AtBoletaBuzonD01-6",
+      "name": "Confirmar Gmail receptor",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "return $input.all().flatMap(({json}, i) => typeof json.id === \"string\" && /^[a-f0-9]+$/i.test(json.id) ? [{json, pairedItem: {item: i}}] : []);"
+      },
+      "position": [
+        5040,
+        0
+      ]
+    },
+    {
+      "id": "AtBoletaBuzonD01-7",
+      "name": "Esperar que llegue a Recibidos",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "altoque_boletas_reenvio_demo"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "keyValue": "={{ $(\"Comprobar reserva única\").item.json.id }}",
+              "condition": "eq"
+            },
+            {
+              "keyName": "estado",
+              "keyValue": "PREPARANDO",
+              "condition": "eq"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "estado": "ESPERANDO_BUZON",
+            "gmail_bandeja_id": "={{ $json.id }}"
+          }
+        }
+      },
+      "position": [
+        5280,
+        0
+      ]
+    },
+    {
+      "id": "AtBoletaReenvD01-0",
+      "name": "Inicializar solo la tabla",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "parameters": {},
+      "position": [
+        3360,
+        400
+      ]
+    },
+    {
+      "id": "AtBoletaReenvD01-1",
+      "name": "Crear tabla de control",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "parameters": {
+        "resource": "table",
+        "operation": "create",
+        "tableName": "altoque_boletas_reenvio_demo",
+        "columns": {
+          "column": [
+            {
+              "name": "comprobante_id",
+              "type": "string"
+            },
+            {
+              "name": "estado",
+              "type": "string"
+            },
+            {
+              "name": "destinatario",
+              "type": "string"
+            },
+            {
+              "name": "folio",
+              "type": "string"
+            },
+            {
+              "name": "pdf",
+              "type": "string"
+            },
+            {
+              "name": "xml",
+              "type": "string"
+            },
+            {
+              "name": "gmail_bandeja_id",
+              "type": "string"
+            },
+            {
+              "name": "gmail_cliente_id",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {
+          "createIfNotExists": true
+        }
+      },
+      "position": [
+        3600,
+        400
+      ]
+    },
+    {
+      "id": "AtBoletaReenvD01-2",
+      "name": "Cada minuto",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 1
+            }
+          ]
+        }
+      },
+      "position": [
+        3360,
+        640
+      ]
+    },
+    {
+      "id": "AtBoletaReenvD01-3",
+      "name": "Vencer PREPARANDO",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "altoque_boletas_reenvio_demo"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "estado",
+              "keyValue": "PREPARANDO",
+              "condition": "eq"
+            },
+            {
+              "keyName": "createdAt",
+              "keyValue": "={{ $now.minus({ hours: 24 }).toISO() }}",
+              "condition": "lt"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "estado": "REVISAR",
+            "destinatario": "",
+            "pdf": "",
+            "xml": ""
+          }
+        }
+      },
+      "position": [
+        3600,
+        820
+      ]
+    },
+    {
+      "id": "AtBoletaReenvD01-4",
+      "name": "Vencer ESPERANDO_BUZON",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "altoque_boletas_reenvio_demo"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "estado",
+              "keyValue": "ESPERANDO_BUZON",
+              "condition": "eq"
+            },
+            {
+              "keyName": "createdAt",
+              "keyValue": "={{ $now.minus({ hours: 24 }).toISO() }}",
+              "condition": "lt"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "estado": "REVISAR",
+            "destinatario": "",
+            "pdf": "",
+            "xml": ""
+          }
+        }
+      },
+      "position": [
+        3600,
+        1000
+      ]
+    },
+    {
+      "id": "AtBoletaReenvD01-5",
+      "name": "Vencer ENVIANDO",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "altoque_boletas_reenvio_demo"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "estado",
+              "keyValue": "ENVIANDO",
+              "condition": "eq"
+            },
+            {
+              "keyName": "createdAt",
+              "keyValue": "={{ $now.minus({ hours: 24 }).toISO() }}",
+              "condition": "lt"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "estado": "REVISAR",
+            "destinatario": "",
+            "pdf": "",
+            "xml": ""
+          }
+        }
+      },
+      "position": [
+        3600,
+        1180
+      ]
+    },
+    {
+      "id": "AtBoletaReenvD01-6",
+      "name": "Buscar pendientes",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "altoque_boletas_reenvio_demo"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "estado",
+              "keyValue": "ESPERANDO_BUZON",
+              "condition": "eq"
+            },
+            {
+              "keyName": "createdAt",
+              "keyValue": "={{ $now.minus({ hours: 24 }).toISO() }}",
+              "condition": "gte"
+            }
+          ]
+        },
+        "returnAll": true
+      },
+      "position": [
+        3600,
+        640
+      ]
+    },
+    {
+      "id": "AtBoletaReenvD01-7",
+      "name": "Consultar el mensaje en Gmail",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "parameters": {
+        "resource": "message",
+        "operation": "get",
+        "messageId": "={{ $json.gmail_bandeja_id }}",
+        "simple": false,
+        "format": "metadata"
+      },
+      "position": [
+        3840,
+        640
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "AtBoletaReenvD01-8",
+      "name": "Detectar solo Recibidos",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "function detectarRecibidos(entrada, pendienteEn) {\r\n  return entrada.flatMap(({ json: mensaje }, i) => {\r\n    const fila = pendienteEn(i);\r\n    if (mensaje.id !== fila.gmail_bandeja_id || !Array.isArray(mensaje.labelIds) || !mensaje.labelIds.includes(\"INBOX\")) return [];\r\n    return [{ json: { id: fila.id, gmail_bandeja_id: fila.gmail_bandeja_id }, pairedItem: { item: i } }];\r\n  });\r\n}\nreturn detectarRecibidos($input.all(), i => $(\"Buscar pendientes\").itemMatching(i).json);"
+      },
+      "position": [
+        4080,
+        640
+      ]
+    },
+    {
+      "id": "AtBoletaReenvD01-9",
+      "name": "Tomar el reenvío una sola vez",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "altoque_boletas_reenvio_demo"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "keyValue": "={{ $json.id }}",
+              "condition": "eq"
+            },
+            {
+              "keyName": "gmail_bandeja_id",
+              "keyValue": "={{ $json.gmail_bandeja_id }}",
+              "condition": "eq"
+            },
+            {
+              "keyName": "estado",
+              "keyValue": "ESPERANDO_BUZON",
+              "condition": "eq"
+            },
+            {
+              "keyName": "createdAt",
+              "keyValue": "={{ $now.minus({ hours: 24 }).toISO() }}",
+              "condition": "gte"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "estado": "ENVIANDO"
+          }
+        }
+      },
+      "position": [
+        4320,
+        640
+      ]
+    },
+    {
+      "id": "AtBoletaReenvD01-10",
+      "name": "Enviar boleta al cliente",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "parameters": {
+        "resource": "message",
+        "operation": "send",
+        "sendTo": "={{ $json.destinatario }}",
+        "subject": "={{ \"Tu boleta de prueba \" + $json.folio }}",
+        "emailType": "text",
+        "message": "={{ [\"Comprobante de prueba, sin valor tributario.\", \"Boleta \" + $json.folio, \"PDF: \" + $json.pdf, \"XML: \" + $json.xml].join(\"\\n\") }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "position": [
+        4560,
+        640
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "AtBoletaReenvD01-11",
+      "name": "Confirmar Gmail del cliente",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "return $input.all().flatMap(({json}, i) => typeof json.id === \"string\" && /^[a-f0-9]+$/i.test(json.id) ? [{json, pairedItem: {item: i}}] : []);"
+      },
+      "position": [
+        4800,
+        640
+      ]
+    },
+    {
+      "id": "AtBoletaReenvD01-12",
+      "name": "Marcar enviado y limpiar datos",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "altoque_boletas_reenvio_demo"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "keyValue": "={{ $(\"Tomar el reenvío una sola vez\").item.json.id }}",
+              "condition": "eq"
+            },
+            {
+              "keyName": "estado",
+              "keyValue": "ENVIANDO",
+              "condition": "eq"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "estado": "ENVIADO",
+            "gmail_cliente_id": "={{ $json.id }}",
+            "destinatario": "",
+            "pdf": "",
+            "xml": ""
+          }
+        }
+      },
+      "position": [
+        5040,
+        640
+      ]
     }
   ],
   "connections": {
@@ -543,7 +1187,205 @@
       "main": [
         [
           {
+            "node": "Usar Gmail intermediario",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Usar Gmail intermediario": {
+      "main": [
+        [
+          {
+            "node": "Identificar destinatario del comprobante",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
             "node": "Enviar boleta de prueba",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validar boleta DEMO": {
+      "main": [
+        [
+          {
+            "node": "Reservar comprobante",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reservar comprobante": {
+      "main": [
+        [
+          {
+            "node": "Preparar solo si es nuevo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preparar solo si es nuevo": {
+      "main": [
+        [
+          {
+            "node": "Comprobar reserva única",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Comprobar reserva única": {
+      "main": [
+        [
+          {
+            "node": "Enviar al Gmail intermediario",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enviar al Gmail intermediario": {
+      "main": [
+        [
+          {
+            "node": "Confirmar Gmail receptor",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Confirmar Gmail receptor": {
+      "main": [
+        [
+          {
+            "node": "Esperar que llegue a Recibidos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Inicializar solo la tabla": {
+      "main": [
+        [
+          {
+            "node": "Crear tabla de control",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cada minuto": {
+      "main": [
+        [
+          {
+            "node": "Vencer PREPARANDO",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Vencer ESPERANDO_BUZON",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Vencer ENVIANDO",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Buscar pendientes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Buscar pendientes": {
+      "main": [
+        [
+          {
+            "node": "Consultar el mensaje en Gmail",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Consultar el mensaje en Gmail": {
+      "main": [
+        [
+          {
+            "node": "Detectar solo Recibidos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Detectar solo Recibidos": {
+      "main": [
+        [
+          {
+            "node": "Tomar el reenvío una sola vez",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tomar el reenvío una sola vez": {
+      "main": [
+        [
+          {
+            "node": "Enviar boleta al cliente",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enviar boleta al cliente": {
+      "main": [
+        [
+          {
+            "node": "Confirmar Gmail del cliente",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Confirmar Gmail del cliente": {
+      "main": [
+        [
+          {
+            "node": "Marcar enviado y limpiar datos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Identificar destinatario del comprobante": {
+      "main": [
+        [
+          {
+            "node": "Validar boleta DEMO",
             "type": "main",
             "index": 0
           }
