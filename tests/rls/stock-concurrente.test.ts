@@ -48,7 +48,9 @@ beforeAll(async () => {
   waiter = mesero.cliente;
 
   const [productos, locales] = await Promise.all([
-    owner.from("products").select("id").eq("restaurant_id", restaurantId).eq("active", true).eq("available", true).order("id").limit(1).single(),
+    // El pedido de prueba necesita pasar por cocina para poder cancelarlo en preparación.
+    owner.from("products").select("id").eq("restaurant_id", restaurantId).eq("active", true).eq("available", true)
+      .eq("requires_preparation", true).order("id").limit(1).single(),
     owner.from("branches").select("id").eq("restaurant_id", restaurantId).eq("active", true).limit(1).single(),
   ]);
   if (productos.error || locales.error || !productos.data || !locales.data) throw new Error("No se pudo preparar la prueba de stock.");

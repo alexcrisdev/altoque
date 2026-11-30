@@ -16,6 +16,7 @@ import {
   type TiempoEstimado,
 } from "./linea-tiempo";
 import { leerEventosPedido, leerPromedioCocinaMs } from "./linea-tiempo-datos";
+import type { EstadoLinea } from "./lineas-pedido";
 
 export type PedidoCliente = {
   numero: number;
@@ -26,6 +27,7 @@ export type PedidoCliente = {
   items: {
     nombre: string;
     cantidad: number;
+    estado?: EstadoLinea;
   }[];
   motivo: string | null;
   limitePago: string;
@@ -47,6 +49,7 @@ type FilaPedido = {
   order_items: {
     product_name: string;
     quantity: number;
+    status?: EstadoLinea;
   }[];
 };
 
@@ -60,6 +63,7 @@ function esEstadoPedido(estado: string): estado is EstadoPedido {
 export async function consultarPedidoCliente(
   token: string,
   clave: string,
+  incluirLineas = false,
 ): Promise<PedidoCliente | null> {
   if (
     typeof token !== "string" ||
@@ -78,7 +82,7 @@ export async function consultarPedidoCliente(
 
   // La búsqueda exige el QR y la clave privada de este pedido.
   // El restaurante también se obtiene del QR validado en el servidor.
-  const { data, error } = await supabase
+  const consultar = (camposLinea: string) => supabase
     .from("orders")
     .select(`
       id,
@@ -89,13 +93,16 @@ export async function consultarPedidoCliente(
       table_session_id,
       modality,
       dining_tables(number),
-      order_items(product_name, quantity)
+      order_items(${camposLinea})
     `)
     .eq("restaurant_id", acceso.restauranteId)
     .eq("qr_code_id", acceso.qrId)
     .eq("idempotency_key", clave)
     .maybeSingle()
     .overrideTypes<FilaPedido | null, { merge: false }>();
+  const ampliado = await consultar(incluirLineas ? "product_name, quantity, status" : "product_name, quantity");
+  const { data, error } = ampliado.error?.code === "42703"
+    ? await consultar("product_name, quantity") : ampliado;
 
   if (error) {
     console.error("consultarPedidoCliente", error.code);
@@ -175,6 +182,8 @@ export async function consultarPedidoCliente(
     items: data.order_items.map((item) => ({
       nombre: item.product_name,
       cantidad: item.quantity,
+      ...(data.modality === "DINE_IN" && data.order_items.length >= 2 && item.status
+        ? { estado: item.status } : {}),
     })),
     motivo,
     limitePago: calcularLimitePago(data.created_at),

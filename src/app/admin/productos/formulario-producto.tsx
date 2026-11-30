@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useId, useState, useTransition, type ReactNode } from "react";
+import { useActionState, useEffect, useId, useRef, useState, useTransition, type ReactNode } from "react";
 import Image from "next/image";
 import { ImagenProducto } from "@/components/imagen-producto";
 import { Boton } from "@/components/ui";
@@ -50,6 +50,8 @@ export function FormularioProducto({
     ml: producto?.volume_ml == null ? "" : String(producto.volume_ml),
   }));
   const [alergenos, setAlergenos] = useState(producto?.allergens.join(", ") ?? "");
+  const [requierePreparacion, setRequierePreparacion] = useState(producto?.requires_preparation ?? true);
+  const cambioPreparacion = useRef(false);
   const [sugeridos, setSugeridos] = useState<CampoAutocompletable[]>([]);
   const [alergenosSugeridos, setAlergenosSugeridos] = useState<string[]>([]);
   const [categoriaSugerida, setCategoriaSugerida] = useState<{ id: string; nombre: string } | null>(null);
@@ -105,7 +107,9 @@ export function FormularioProducto({
       setSugeridos((lista) => [...new Set([...lista, ...nuevos])]);
       setAlergenosSugeridos(chips);
       setCategoriaSugerida(categoriaDistinta);
-      setAvisoIa(nuevos.length || chips.length || categoriaDistinta
+      const sugiereEnvasado = !producto && !cambioPreparacion.current && resultado.sugerencia.requierePreparacion === false;
+      if (sugiereEnvasado) setRequierePreparacion(false);
+      setAvisoIa(nuevos.length || chips.length || categoriaDistinta || sugiereEnvasado
         ? { tipo: "ok", texto: "Revisa lo sugerido antes de guardar." }
         : { tipo: "error", texto: "No había campos vacíos que llenar." });
     });
@@ -213,6 +217,15 @@ export function FormularioProducto({
           )}
         </div>
       </div>
+      <label className="flex min-h-11 items-center gap-3">
+        <input type="checkbox" role="switch" checked={requierePreparacion} onChange={(evento) => {
+          cambioPreparacion.current = true;
+          setRequierePreparacion(evento.target.checked);
+        }} />
+        <span>Se prepara en cocina</span>
+      </label>
+      <input type="hidden" name="requierePreparacion" value={String(requierePreparacion)} />
+
       {conAlcohol && (
         <fieldset className="grid min-w-0 gap-3 rounded-xl border border-borde p-3">
           <legend className="px-1 font-semibold">Datos de la bebida con alcohol</legend>

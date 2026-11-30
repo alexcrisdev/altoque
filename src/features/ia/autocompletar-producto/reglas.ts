@@ -30,10 +30,11 @@ export const ESQUEMA_AUTOCOMPLETAR = {
     ingredientes: { type: "array", items: { type: "string" } },
     alergenosSugeridos: { type: "array", items: { type: "string", enum: [...ALERGENOS_COMUNES] } },
     esBebidaConAlcohol: { type: "boolean" },
+    esBebidaEnvasada: { type: "boolean" },
     porcentajeAlcohol: { anyOf: [{ type: "number" }, { type: "null" }] },
     ml: { anyOf: [{ type: "integer" }, { type: "null" }] },
   },
-  required: ["categoria", "descripcion", "ingredientes", "alergenosSugeridos", "esBebidaConAlcohol", "porcentajeAlcohol", "ml"],
+  required: ["categoria", "descripcion", "ingredientes", "alergenosSugeridos", "esBebidaConAlcohol", "esBebidaEnvasada", "porcentajeAlcohol", "ml"],
   additionalProperties: false,
 } as const;
 
@@ -44,6 +45,7 @@ export const RESPUESTA_SIMULADA_PRODUCTO = JSON.stringify({
   ingredientes: ["ingrediente de prueba"],
   alergenosSugeridos: ["Gluten"],
   esBebidaConAlcohol: false,
+  esBebidaEnvasada: false,
   porcentajeAlcohol: null,
   ml: null,
 });
@@ -94,6 +96,7 @@ export type Sugerencia = {
   alergenos: string[]; // SIEMPRE sugeridos: el dueño los confirma uno por uno
   porcentajeAlcohol: number | null;
   ml: number | null;
+  requierePreparacion?: boolean;
 };
 
 const PRECIO = /s\/\s*\d|\d+\s*soles\b|\bprecio\b/i;
@@ -140,8 +143,10 @@ export function validarSugerencia(
   const porcentajeAlcohol = esAlcohol ? (pctBebida ?? (pctClaude === null ? null : Math.round(pctClaude * 10) / 10)) : null;
   const ml = esAlcohol ? (extra.mlNombre ?? bebida?.ml ?? numeroValido(r.ml, mlValidos)) : null;
 
-  const sugerencia: Sugerencia = { categoria, descripcion, ingredientes, alergenos, porcentajeAlcohol, ml };
-  const vacia = !categoria && !descripcion && !ingredientes && !alergenos.length && porcentajeAlcohol === null && ml === null;
+  const envasada = r.esBebidaEnvasada === true && (categoria?.startsWith("Bebidas") || bebida !== null);
+  const sugerencia: Sugerencia = { categoria, descripcion, ingredientes, alergenos, porcentajeAlcohol, ml,
+    ...(envasada ? { requierePreparacion: false } : {}) };
+  const vacia = !envasada && !categoria && !descripcion && !ingredientes && !alergenos.length && porcentajeAlcohol === null && ml === null;
   return vacia ? null : sugerencia;
 }
 

@@ -49,7 +49,8 @@ select public.guardar_stock_diario(
    case when s.product_id is null then null else greatest(s.quantity, s.sold + 1) end)),
  true)
 from (select id from public.products
- where restaurant_id = '10000000-0000-0000-0000-000000000001' and active
+ -- El pedido de prueba necesita pasar por cocina.
+ where restaurant_id = '10000000-0000-0000-0000-000000000001' and active and requires_preparation = true
  order by id limit 1) p
 left join public.product_daily_stock s on s.product_id = p.id
  and s.restaurant_id = '10000000-0000-0000-0000-000000000001'
@@ -57,7 +58,8 @@ left join public.product_daily_stock s on s.product_id = p.id
 reset role;
 insert into public.order_items(order_id, product_id, product_name, quantity, unit_price, subtotal)
  select '88000000-0000-4000-8000-000000000095', id, name, 1, 10, 10 from public.products
- where restaurant_id = '10000000-0000-0000-0000-000000000001' and active order by id limit 1;
+ -- El pedido de prueba necesita pasar por cocina.
+ where restaurant_id = '10000000-0000-0000-0000-000000000001' and active and requires_preparation = true order by id limit 1;
 insert into public.receipt_series(restaurant_id, series, next_number)
  values ('10000000-0000-0000-0000-000000000001', 'BBB1', 33);
 select set_config('request.jwt.claim.sub', '88000000-0000-4000-8000-000000000090', true);

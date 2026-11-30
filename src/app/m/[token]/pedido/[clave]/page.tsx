@@ -28,6 +28,7 @@ import { CalificacionPedido } from "@/features/pedidos/calificacion-pedido";
 import { leerEdicionPedidoCliente } from "@/features/pedidos/edicion-cliente-datos";
 import { EditarPedidoCliente } from "@/features/pedidos/editar-pedido-cliente";
 import { mensajeErrorEdicionCliente } from "@/features/pedidos/edicion-cliente-logica";
+import { ETIQUETA_LINEA } from "@/features/pedidos/lineas-pedido";
 
 export const metadata: Metadata = {
   title: "Estado de mi pedido | AlToque",
@@ -74,7 +75,7 @@ async function ContenidoPedido({ params, searchParams }: Props) {
   let falloConsulta = false;
 
   try {
-    pedido = await consultarPedidoCliente(token, clave);
+    pedido = await consultarPedidoCliente(token, clave, true);
   } catch {
     // No mostramos errores internos ni datos de la consulta.
     falloConsulta = true;
@@ -144,6 +145,7 @@ async function ContenidoPedido({ params, searchParams }: Props) {
 }
 
 function ResumenPedido({ pedido, limitePago }: { pedido: PedidoCliente; limitePago: string }) {
+  const mostrarEstados = ["IN_PROGRESS", "READY", "DELIVERED"].includes(pedido.estado);
   return (
     <>
       {/* US-092: ticket con número, tiempo estimado y barra de avance. */}
@@ -196,6 +198,9 @@ function ResumenPedido({ pedido, limitePago }: { pedido: PedidoCliente; limitePa
               >
                 <span className="min-w-0 break-words">
                   {item.nombre}
+                  {mostrarEstados && item.estado && (
+                    <span className="block text-sm text-texto-suave">{ETIQUETA_LINEA[item.estado]}</span>
+                  )}
                 </span>
 
                 <span className="shrink-0 font-semibold">
