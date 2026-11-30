@@ -22,7 +22,7 @@ export async function preguntarAToquiMesero(mensajes: MensajeToqui[]): Promise<R
       respuestaSimulada: "Este es el estado actual de tus mesas:", maxTokens: 100, pensar: false,
       uso: { restauranteId: membresia.restaurantId, usuarioId: sesion.usuario.id, funcion: "toqui-mesero" },
     });
-    if (!respuesta.ok) return { ok: false, motivo: `${respuesta.motivo}. Puedes consultar la lista de mesas del panel.` };
+    if (!respuesta.ok) return { ok: true, texto: resumen };
     return { ok: true, texto: `${respuesta.texto}\n\n${resumen}` };
   } catch {
     return { ok: false, motivo: "No pude consultar las mesas ahora. Puedes usar la lista del panel." };

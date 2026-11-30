@@ -42,9 +42,9 @@ describe("Toqui del mesero", () => {
     expect(JSON.stringify(preguntar.mock.calls)).not.toContain("otro restaurante");
   });
 
-  it("avisa si falla la IA o la consulta sin modificar el panel", async () => {
+  it("muestra el resumen sin introducción si falla la IA y avisa si falla la consulta", async () => {
     preguntar.mockResolvedValue({ ok: false, motivo: "IA no disponible" });
-    expect(await preguntarAToquiMesero(pregunta)).toMatchObject({ ok: false, motivo: expect.stringContaining("lista de mesas") });
+    expect(await preguntarAToquiMesero(pregunta)).toEqual({ ok: true, texto: textoEstadoMesas(datos) });
     consultar.mockRejectedValue(new Error("sin conexión"));
     expect(await preguntarAToquiMesero(pregunta)).toMatchObject({ ok: false, motivo: expect.stringContaining("lista del panel") });
   });
