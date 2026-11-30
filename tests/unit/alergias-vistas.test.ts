@@ -5,6 +5,7 @@ vi.mock("server-only", () => ({}));
 vi.mock("../../src/features/cocina/kds-actions", () => ({ obtenerKds: vi.fn(), cambiarEstadoKds: vi.fn() }));
 vi.mock("../../src/features/cocina/reportar-incidencia", () => ({ ReportarIncidencia: () => null, MarcarIncidenciaResuelta: () => null }));
 vi.mock("../../src/features/pago-cierre/verificar-pago", () => ({ VerificarPago: () => null }));
+vi.mock("../../src/features/ia/verificar-yape", () => ({ VerificadorYape: () => null })); // US-166
 import { TableroKds } from "../../src/features/cocina/tablero-kds";
 import { AvisoAlergia } from "../../src/features/pedidos/aviso-alergia";
 import { DetalleCuenta } from "../../src/features/pago-cierre/detalle-cuenta";

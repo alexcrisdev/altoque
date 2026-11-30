@@ -104,6 +104,8 @@ export function esPagoPropio(registradoPorId: string | null | undefined, usuario
 }
 
 const MENSAJES_ERROR: Record<string, string> = {
+  // US-166: el trigger de payments rechaza un n.º de operación Yape ya usado en el restaurante.
+  OPERACION_DUPLICADA: "Ese n.º de operación ya se usó en otro pago de este restaurante. Revisa la captura",
   FORBIDDEN: "No tienes permiso para registrar pagos en esta cuenta.",
   ACCOUNT_NOT_FOUND: "La cuenta ya no está abierta. Vuelve a la caja y revisa.",
   NOTHING_TO_PAY: "Esta cuenta ya no tiene saldo pendiente.",

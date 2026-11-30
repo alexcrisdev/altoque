@@ -26,7 +26,7 @@ async function CuentaParaLlevarAdmin({ params }: PageProps<"/admin/cuentas/pedid
       <DetalleCuenta
         cuenta={cuenta}
         cerrada={cuenta.cierre !== null}
-        verificacion={{ cuenta: { tipo: "PARA_LLEVAR", id: cuenta.pedidoId }, puedeVerificar: true, usuarioId: usuario.id }}
+        verificacion={{ cuenta: { tipo: "PARA_LLEVAR", id: cuenta.pedidoId }, puedeVerificar: true, usuarioId: usuario.id, verificadorIA: true }}
       />
       {cuenta.cierre && <ResumenCierre cierre={cuenta.cierre} />}
       {!cuenta.cierre && cuenta.pedidos.length > 0 && (
