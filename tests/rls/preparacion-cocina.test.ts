@@ -6,7 +6,8 @@ let local = false;
 try { local = !!url && ["127.0.0.1", "localhost"].includes(new URL(url).hostname); } catch {}
 const restaurante = "10000000-0000-0000-0000-000000000001";
 const pedidos: string[] = [];
-let servidor: SupabaseClient, caja: SupabaseClient, qr: string, bebida: string, plato: string;
+let servidor: SupabaseClient, caja: SupabaseClient, mesero: SupabaseClient;
+let qr: string, sucursal: string, bebida: string, plato: string;
 
 function exigir<T>(resultado: { data: T | null; error: { message: string } | null }): NonNullable<T> {
   if (resultado.error || resultado.data == null) throw new Error(resultado.error?.message ?? "Sin datos");
@@ -17,10 +18,13 @@ describe.skipIf(!local)("US-165 · preparación tras el pago, solo Supabase loca
   beforeAll(async () => {
     servidor = createClient(url!, process.env.SUPABASE_SERVICE_ROLE_KEY!, { auth: { persistSession: false } });
     caja = createClient(url!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, { auth: { persistSession: false } });
+    mesero = createClient(url!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, { auth: { persistSession: false } });
     const sesion = await caja.auth.signInWithPassword({ email: "caja@demo.altoque.pe", password: process.env.DEMO_PASSWORD! });
     if (sesion.error || !sesion.data.user) throw new Error("No se pudo iniciar la sesión de caja local.");
-    qr = exigir(await servidor.from("qr_codes").select("id").eq("restaurant_id", restaurante)
-      .eq("purpose", "TAKEAWAY").eq("active", true).limit(1).single<{ id: string }>()).id;
+    const qrMostrador = exigir(await servidor.from("qr_codes").select("id, branch_id").eq("restaurant_id", restaurante)
+      .eq("purpose", "TAKEAWAY").eq("active", true).limit(1).single<{ id: string; branch_id: string }>());
+    qr = qrMostrador.id;
+    sucursal = qrMostrador.branch_id;
     const categoria = exigir(await servidor.from("categories").select("id").eq("restaurant_id", restaurante).limit(1)
       .single<{ id: string }>()).id;
     const productos = exigir(await servidor.from("products").insert([false, true].map((preparacion) => ({
@@ -62,5 +66,21 @@ describe.skipIf(!local)("US-165 · preparación tras el pago, solo Supabase loca
     const lineas = exigir(await servidor.from("order_items").select("product_id,requires_preparation").eq("order_id", id)
       .eq("requires_preparation", true));
     expect(lineas.map((linea) => linea.product_id)).toEqual(mixto ? [plato] : []);
+  });
+
+  it("deja Listo el pedido asistido de envasados sin registrar un pago", async () => {
+    const sesion = await mesero.auth.signInWithPassword({ email: "mesero@demo.altoque.pe", password: process.env.DEMO_PASSWORD! });
+    expect(sesion.error).toBeNull();
+    const { pedido_id: id } = exigir(await mesero.rpc("registrar_pedido_mesero", {
+      p_restaurant_id: restaurante, p_modality: "TAKEAWAY",
+      p_dining_table_id: null, p_branch_id: sucursal, p_idempotency_key: crypto.randomUUID(),
+      p_items: [{ productoId: bebida, cantidad: 1, observacion: "Prueba US-165" }],
+    }).single<{ pedido_id: string }>());
+    pedidos.push(id);
+    const pedido = exigir(await servidor.from("orders").select("status,ready_at").eq("id", id)
+      .single<{ status: string; ready_at: string | null }>());
+    expect(pedido.status).toBe("READY");
+    expect(pedido.ready_at).toBeTruthy();
+    expect(exigir(await servidor.from("payments").select("id").eq("order_id", id))).toEqual([]);
   });
 });
