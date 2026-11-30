@@ -7,6 +7,8 @@ import {
 } from "@/components/ui";
 import { iniciarSesion } from "@/features/auth/actions";
 import { CampoContrasena } from "@/features/auth/campo-contrasena";
+import { BotonGoogle } from "@/features/auth/boton-google";
+import { googleActivo } from "@/features/auth/google-logica";
 import { Marca } from "@/components/marca";
 import Link from "next/link";
 import Image from "next/image";
@@ -39,8 +41,16 @@ async function LoginForm({
         {error && (
           <MensajeEstado
             tipo="error"
-            titulo="Correo o contraseña incorrectos."
+            titulo={error === "google" ? "No se pudo entrar con Google. Inténtalo otra vez." : "Correo o contraseña incorrectos."}
           />
+        )}
+
+        {/* US-169: «Continuar con Google» (solo con NEXT_PUBLIC_GOOGLE_LOGIN=1). */}
+        {googleActivo(process.env.NEXT_PUBLIC_GOOGLE_LOGIN) && (
+          <div className="mt-6 grid gap-4">
+            <BotonGoogle origen="login" />
+            <p className="flex items-center gap-3 text-sm text-texto-suave before:h-px before:flex-1 before:bg-borde after:h-px after:flex-1 after:bg-borde">o con tu correo</p>
+          </div>
         )}
 
         <form
@@ -76,7 +86,10 @@ async function LoginForm({
             Entrar
           </Boton>
         </form>
-        <p className="mt-6 border-t border-borde pt-5 text-sm text-texto-suave">¿Necesitas acceso? Solicita tu cuenta al administrador del restaurante.</p>
+        <div className="mt-6 grid gap-2 border-t border-borde pt-5 text-sm text-texto-suave">
+          <p>¿Eres nuevo? <Link href="/registro" className="font-semibold text-marca-hover underline underline-offset-2">Crea tu restaurante</Link></p>
+          <p>¿Trabajas en un restaurante? Pide a tu administrador que te invite.</p>
+        </div>
       </Tarjeta>
     </main>
   );

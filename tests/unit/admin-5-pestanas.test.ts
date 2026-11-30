@@ -32,7 +32,7 @@ describe("menú del admin", () => {
   });
 
   it("los tutoriales se agrupan por pestañas del menú", () => {
-    const pestanas = ["Mesas y QR", "Productos", "Pedidos", "Cuentas y pagos", "General"];
+    const pestanas = ["Mesas y QR", "Productos", "Pedidos", "Cuentas y pagos", "Mi restaurante", "General"]; // US-169: «Mi restaurante → Equipo»
     for (const t of TUTORIALES_ADMIN) expect(pestanas).toContain(t.grupo);
   });
 });

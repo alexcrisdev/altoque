@@ -125,7 +125,7 @@ describe("elegir el tutorial por palabras clave (sin IA)", () => {
     expect(pideListaDeTutoriales("¿Cómo me fue hoy?")).toBe(false);
     const grupos = agruparPorPantalla(TUTORIALES_ADMIN);
     // US-157: agrupados por las pestañas del menú (stock en Productos, mostrador en Mesas y QR).
-    expect(grupos.map((g) => g.grupo)).toEqual(["Mesas y QR", "Productos", "Cuentas y pagos"]);
+    expect(grupos.map((g) => g.grupo)).toEqual(["Mesas y QR", "Productos", "Cuentas y pagos", "Mi restaurante"]); // US-169
     expect(grupos.flatMap((g) => g.tutoriales.map((t) => t.id))).not.toContain("bienvenida");
   });
 });

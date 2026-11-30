@@ -69,6 +69,16 @@ actualiza su sección y vuelve a correr `npm run ia:indexar-manual`.
 - Caja: cobra en efectivo, verifica las capturas de Yape o Plin, registra pagos con tarjeta y cierra las cuentas.
 - Quien cubre dos puestos recibe los dos roles.
 
+## Equipo
+
+- Al pie del menú toca «⚙ Mi restaurante → Equipo». Ves a cada persona con su rol, su estado (Activo, Invitado sin entrar aún o Desactivado) y su último acceso.
+- Para dar acceso toca «+ Invitar persona», escribe nombre, correo y rol (Administrador, Mesero, Cocina o Caja) y toca «Invitar». El rol Dueño no se invita.
+- Si el correo no tiene cuenta, te damos un enlace: tócalo «Copiar» y compártelo solo con esa persona (vence en 1 hora y sirve una vez). Con él crea su contraseña y entra a su panel.
+- Si el correo ya tiene cuenta, solo se agrega a tu equipo y entra con su cuenta de siempre. Si invitaste un Gmail, esa persona también puede entrar con «Continuar con Google» y sigue siendo la misma cuenta.
+- «Cambiar rol», «Desactivar» (pierde el acceso en su siguiente página), «Reactivar», «Restablecer acceso» (enlace para crear una contraseña nueva) y «Generar nuevo enlace» piden confirmación.
+- Nadie se cambia a sí mismo, el administrador no toca al dueño y el restaurante siempre conserva un dueño activo. Abajo, «Historial de cambios» muestra quién hizo qué y cuándo.
+- Un dueño nuevo crea su restaurante en «Crea tu restaurante» (en el inicio de sesión) con su cuenta de Google: nace con las 10 categorías de la carta.
+
 ## Toqui, el asistente
 
 - Toqui es el personaje que flota abajo a la derecha. Tócalo para abrir el chat; también puedes arrastrarlo.

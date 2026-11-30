@@ -48,6 +48,9 @@
   .navegacion-admin .enlace-panel { padding: .625rem .75rem; }
   .navegacion-admin .enlace-panel[aria-current="page"] { box-shadow: inset 3px 0 var(--color-marca); }
   .navegacion-admin .navegacion-interior > span { margin-top: auto; padding-inline: .75rem; }
+  .navegacion-admin .mi-restaurante { margin-top: auto; padding-top: .75rem; border-top: 1px solid var(--color-borde); }
+  .navegacion-admin .mi-restaurante ~ span { margin-top: 0; }
+  .navegacion-admin .mi-restaurante .enlace-panel { white-space: normal; }
   .area-gestion > main { padding-inline: 1.5rem; }
   .area-gestion section[aria-label="Indicadores de hoy"] { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .75rem; }
 }
@@ -155,4 +158,24 @@
   .tabla-pedidos [data-area="estado"] { grid-area: estado; justify-self: end; }
   .tabla-pedidos [data-area] { font-size: .8125rem; }
   .tabla-pedidos [data-area="origen"], .tabla-pedidos [data-area="total"] { font-size: .9375rem; }
+}
+
+/* US-169: Equipo. En celular cada persona es una tarjeta de dos líneas con sus acciones abajo. */
+.tabla-equipo td[data-area="acciones"] { text-align: right; }
+.tabla-equipo td[data-area="acciones"] > div { justify-content: flex-end; }
+.historial-equipo { border: 1px solid var(--color-borde); border-radius: .875rem; background: var(--color-superficie); }
+.historial-equipo > li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .25rem 1rem; padding: .625rem .875rem; font-size: .875rem; }
+.historial-equipo > li + li { border-top: 1px solid var(--color-borde); }
+@media (max-width: 767px) {
+  .tabla-equipo tbody tr {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "persona estado" "rol acceso" "acciones acciones";
+    gap: .375rem .625rem;
+  }
+  .tabla-equipo [data-area="persona"] { grid-area: persona; min-width: 0; }
+  .tabla-equipo [data-area="estado"] { grid-area: estado; justify-self: end; }
+  .tabla-equipo [data-area="rol"] { grid-area: rol; }
+  .tabla-equipo [data-area="acceso"] { grid-area: acceso; justify-self: end; text-align: right; font-size: .75rem; }
+  .tabla-equipo td[data-area="acciones"] { grid-area: acciones; text-align: left; }
+  .tabla-equipo td[data-area="acciones"] > div { justify-content: flex-start; }
 }
