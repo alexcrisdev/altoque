@@ -13,9 +13,11 @@ export type PanelLateralProps = {
   titulo: string;
   children: ReactNode;
   pie?: ReactNode;
+  /** US-155: en celular (< 640 px) se abre como hoja desde abajo en vez de pantalla completa. */
+  hojaEnMovil?: boolean;
 };
 
-export function PanelLateral({ abierto, cerrar, titulo, children, pie }: PanelLateralProps) {
+export function PanelLateral({ abierto, cerrar, titulo, children, pie, hojaEnMovil = false }: PanelLateralProps) {
   const ref = useRef<HTMLDialogElement>(null);
   useCerrarDialogoAlOcultar(ref); // US-127: no dejar la página nueva inerte al navegar
   const idTitulo = useId();
@@ -29,6 +31,7 @@ export function PanelLateral({ abierto, cerrar, titulo, children, pie }: PanelLa
     <dialog
       ref={ref}
       className="panel-lateral"
+      data-hoja-movil={hojaEnMovil || undefined}
       aria-labelledby={idTitulo}
       onClose={cerrar}
       onClick={(e) => { if (e.target === e.currentTarget) e.currentTarget.close(); }}

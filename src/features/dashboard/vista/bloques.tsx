@@ -1,4 +1,5 @@
 // US-155: bloques del Dashboard único (componentes de servidor, sin manejadores de eventos).
+import type { ReactNode } from "react";
 import { Insignia, Tarjeta } from "@/components/ui";
 import { formatearPrecio } from "@/features/carta/formato";
 import { ETIQUETA_METODO } from "@/features/pago-cierre/cuenta-logica";
@@ -28,14 +29,25 @@ function Indicador({ titulo, valor, formato, anterior, menosEsMejor = false, "da
   );
 }
 
-export function Indicadores({ datos, anterior }: { datos: DatosDashboard; anterior: string }) {
+// US-155 (personalizable): columnas según cuántas cifras se ven, para que no queden huecos.
+const COLUMNAS_CIFRAS: Record<number, string> = {
+  1: "sm:grid-cols-1", 2: "sm:grid-cols-2", 3: "sm:grid-cols-3", 4: "sm:grid-cols-4", 5: "sm:grid-cols-3 xl:grid-cols-5",
+};
+const CIFRAS = ["ventas", "pedidos", "ticket", "satisfaccion", "tiempo-cocina"] as const;
+
+export function Indicadores({ datos, anterior, visibles = CIFRAS }: { datos: DatosDashboard; anterior: string; visibles?: readonly string[] }) {
+  const cifra: Record<(typeof CIFRAS)[number], ReactNode> = {
+    ventas: <Indicador key="ventas" titulo="Ventas" valor={datos.ventas} formato={soles} anterior={anterior} data-ayuda="ventas" explicaVariacion />,
+    pedidos: <Indicador key="pedidos" titulo="Pedidos" valor={datos.pedidos} formato={(n) => String(n)} anterior={anterior} data-ayuda="pedidos-indicador" />,
+    ticket: <Indicador key="ticket" titulo="Ticket promedio" valor={datos.ticket} formato={soles} anterior={anterior} data-ayuda="ticket" />,
+    satisfaccion: <Indicador key="satisfaccion" titulo="Satisfacción" valor={datos.satisfaccion} formato={(n) => `${n.toFixed(1)} ★`} anterior={anterior} data-ayuda="satisfaccion" />,
+    "tiempo-cocina": <Indicador key="tiempo-cocina" titulo="Tiempo de cocina" valor={datos.cocinaMin} formato={(n) => (n < 1 ? "< 1 min" : `${n} min`)} anterior={anterior} menosEsMejor data-ayuda="tiempo-cocina" />,
+  };
+  const ids = visibles.filter((id): id is (typeof CIFRAS)[number] => (CIFRAS as readonly string[]).includes(id));
+  if (ids.length === 0) return null;
   return (
-    <section aria-label="Indicadores del período" className="indicadores-dashboard grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5" data-tour="indicadores">
-      <Indicador titulo="Ventas" valor={datos.ventas} formato={soles} anterior={anterior} data-ayuda="ventas" explicaVariacion />
-      <Indicador titulo="Pedidos" valor={datos.pedidos} formato={(n) => String(n)} anterior={anterior} data-ayuda="pedidos-indicador" />
-      <Indicador titulo="Ticket promedio" valor={datos.ticket} formato={soles} anterior={anterior} data-ayuda="ticket" />
-      <Indicador titulo="Satisfacción" valor={datos.satisfaccion} formato={(n) => `${n.toFixed(1)} ★`} anterior={anterior} data-ayuda="satisfaccion" />
-      <Indicador titulo="Tiempo de cocina" valor={datos.cocinaMin} formato={(n) => (n < 1 ? "< 1 min" : `${n} min`)} anterior={anterior} menosEsMejor data-ayuda="tiempo-cocina" />
+    <section aria-label="Indicadores del período" className={`indicadores-dashboard grid grid-cols-2 gap-3 ${COLUMNAS_CIFRAS[ids.length]}`} data-tour="indicadores">
+      {ids.map((id) => cifra[id])}
     </section>
   );
 }
