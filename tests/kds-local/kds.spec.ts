@@ -3,6 +3,36 @@ import type {} from "./acciones";
 
 const activarAudio = "Toca aquí para activar la lectura y el sonido";
 
+test("mejoras de cocina · el KDS excluye bebidas envasadas", async ({ page }) => {
+  function prepararPedidoMixto() {
+    const bebida = { nombre: "Inca Kola 500 ml", cantidad: 2, observacion: null, requires_preparation: false };
+    const pedido = window.kds.pedidos.find((p) => p.numero === 1)!;
+    pedido.items = [{ ...pedido.items[0], nombre: "Ceviche mixto" }, bebida];
+    const soloBebida = window.kds.pedidos.find((p) => p.numero === 2)!;
+    soloBebida.items = [bebida];
+    soloBebida.estado = "READY";
+    window.dispatchEvent(new Event("online"));
+  }
+  await page.goto("/tests/kds-local/index.html");
+  await page.getByRole("button", { name: activarAudio }).click();
+  await page.evaluate(prepararPedidoMixto);
+  const resumen = page.getByRole("region", { name: "Resumen pendiente" });
+  await expect(resumen).toContainText("Ceviche mixto");
+  await expect(page.getByText("Inca Kola 500 ml")).toHaveCount(0);
+  await expect(page.getByText("Pedido N.º 2", { exact: true })).toHaveCount(0);
+  if (process.env.KDS_CAPTURAR_MEJORAS === "1") {
+    await page.screenshot({ path: "docs/pruebas/evidencias/us165-sin-envasados-escritorio.png" });
+    await page.setViewportSize({ width: 360, height: 800 });
+    await page.screenshot({ path: "docs/pruebas/evidencias/us165-sin-envasados-360px.png" });
+    await page.setViewportSize({ width: 1366, height: 768 });
+    await page.goto("/tests/kds-local/index.html?modo=tv");
+    await page.getByRole("button", { name: activarAudio }).click();
+    await page.evaluate(prepararPedidoMixto);
+    await expect(resumen).toContainText("Ceviche mixto");
+    await page.screenshot({ path: "docs/pruebas/evidencias/us165-sin-envasados-tv.png" });
+  }
+});
+
 test("mejoras de cocina · aviso de audio en escritorio, móvil y TV", async ({ page }) => {
   await page.goto("/tests/kds-local/index.html");
   const aviso = page.getByRole("button", { name: activarAudio });

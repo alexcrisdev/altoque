@@ -5,7 +5,7 @@ import type { EstadoPedido } from "../pedidos/estados";
 import type { Modalidad } from "@/features/pedidos/modalidad";
 import type { PedidoCocina } from "./tipos";
 import type { TipoIncidencia } from "../pedidos/incidencias";
-import { diaLima } from "./kds-logica";
+import { diaLima, filtrarLineasDeCocina } from "./kds-logica";
 
 type FilaPedido = FilaAlergia & {
   id: string;
@@ -18,35 +18,39 @@ type FilaPedido = FilaAlergia & {
   source: "QR" | "WAITER";
   customer_name: string | null;
   dining_tables: { number: number } | null;
-  order_items: { product_id?: string; product_name: string; quantity: number; observation: string | null; products?: { allergens: string[] } | null }[];
+  order_items: { product_id?: string; product_name: string; quantity: number; observation: string | null; requires_preparation?: boolean; products?: { allergens: string[] } | null }[];
   order_incidents: { id: string; type: TipoIncidencia; description: string; status: "OPEN" | "RESOLVED"; created_at: string }[];
 };
 
 export async function listarPedidosCocina(restauranteId: string, diaKds?: number): Promise<PedidoCocina[]> {
   const supabase = await crearClienteServidor();
-  let consulta = supabase
-    .from("orders")
-    .select(diaKds === undefined
-      ? "id, order_number, daily_number, created_at, status, ready_at, modality, source, customer_name, allergy_answer, allergens, allergy_note, dining_tables(number), order_items(product_name, quantity, observation), order_incidents(id, type, description, status, created_at)"
-      : "id, order_number, daily_number, created_at, status, ready_at, modality, source, customer_name, allergy_answer, allergens, allergy_note, dining_tables(number), order_items(product_id, product_name, quantity, observation, products(allergens)), order_incidents(id, type, description, status, created_at)")
-    .eq("restaurant_id", restauranteId)
-    // US-085: un pedido que espera pago no entra en ninguna vista de cocina.
-    .in("status", diaKds === undefined ? ["IN_PROGRESS", "READY"] : ["IN_PROGRESS", "READY", "CANCELLED"]);
-  if (diaKds !== undefined) {
-    const { inicio, fin } = diaLima(diaKds);
-    consulta = consulta.gte("created_at", inicio).lt("created_at", fin);
+  function consultar(conPreparacion: boolean) {
+    const lineas = diaKds === undefined ? "product_name, quantity, observation" : "product_id, product_name, quantity, observation, products(allergens)";
+    const consultaBase = supabase
+      .from("orders")
+      .select(`id, order_number, daily_number, created_at, status, ready_at, modality, source, customer_name, allergy_answer, allergens, allergy_note, dining_tables(number), order_items(${lineas}${conPreparacion ? ", requires_preparation" : ""}), order_incidents(id, type, description, status, created_at)`)
+      .eq("restaurant_id", restauranteId)
+      .in("status", diaKds === undefined ? ["IN_PROGRESS", "READY"] : ["IN_PROGRESS", "READY", "CANCELLED"]);
+    const dia = diaKds === undefined ? null : diaLima(diaKds);
+    const consulta = dia ? consultaBase.gte("created_at", dia.inicio).lt("created_at", dia.fin) : consultaBase;
+    return consulta.order("created_at", { ascending: true })
+      .order("order_number", { ascending: true })
+      .overrideTypes<FilaPedido[], { merge: false }>();
   }
-  const { data, error } = await consulta
-    .order("created_at", { ascending: true })
-    .order("order_number", { ascending: true })
-    .overrideTypes<FilaPedido[], { merge: false }>();
+  let { data, error } = await consultar(diaKds !== undefined);
+  if (error?.code === "42703" && error.message?.includes("requires_preparation")) {
+    ({ data, error } = await consultar(false));
+  }
 
   if (error) {
     console.error(error.code);
     throw new Error("No se pudieron cargar los pedidos de cocina.");
   }
 
-  return (data ?? []).map((fila) => ({
+  return (data ?? []).flatMap((fila) => {
+    const lineas = filtrarLineasDeCocina(fila.order_items);
+    if (fila.order_items.length > 0 && lineas.length === 0) return [];
+    return [{
     id: fila.id,
     alergia: leerAlergia(fila),
     numero: Number(fila.daily_number ?? fila.order_number),
@@ -57,7 +61,7 @@ export async function listarPedidosCocina(restauranteId: string, diaKds?: number
     asistido: fila.source === "WAITER",
     mesaNumero: fila.dining_tables?.number ?? null,
     nombreCliente: fila.customer_name,
-    items: fila.order_items.map((item) => ({
+    items: lineas.map((item) => ({
       nombre: item.product_name,
       cantidad: item.quantity,
       observacion: item.observation,
@@ -72,7 +76,8 @@ export async function listarPedidosCocina(restauranteId: string, diaKds?: number
       descripcion: incidencia.description,
       creadaEn: incidencia.created_at,
     })),
-  }));
+    }];
+  });
 }
 
 // Solo devuelve el total: no consulta ni expone los platos de pedidos pendientes.

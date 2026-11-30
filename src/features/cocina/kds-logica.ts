@@ -50,6 +50,10 @@ export function diaLima(ahora: number) {
   return { inicio: new Date(inicio).toISOString(), fin: new Date(inicio + 86400000).toISOString() };
 }
 
+export function filtrarLineasDeCocina<T extends { requires_preparation?: boolean }>(lineas: readonly T[]): T[] {
+  return lineas.filter((linea) => linea.requires_preparation !== false);
+}
+
 export function pedidosDelDia(pedidos: PedidoCocina[], ahora: number) {
   const { inicio, fin } = diaLima(ahora);
   return ordenarPorLlegada(pedidos.filter((p) => {
