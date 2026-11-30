@@ -215,8 +215,9 @@ describe("US-155 · rutas", () => {
   });
 
   it("el resumen tiene key por período: al cambiar muestra «Preparando el resumen…» sin frenar el resto", () => {
-    const pagina = readFileSync("src/app/admin/page.tsx", "utf8");
-    expect(pagina).toMatch(/<Suspense key=\{`\$\{c\.periodo\.tipo\}:\$\{c\.periodo\.desde\}:\$\{c\.periodo\.hasta\}`\}\s*fallback=\{<MarcoResumen>[\s\S]*?Preparando el resumen…/);
+    // Personalizable: el resumen es una tarjeta más (src/features/dashboard/vista/tarjetas-dashboard.tsx).
+    const tarjetas = readFileSync("src/features/dashboard/vista/tarjetas-dashboard.tsx", "utf8");
+    expect(tarjetas).toMatch(/<Suspense key=\{`\$\{periodo\.tipo\}:\$\{periodo\.desde\}:\$\{periodo\.hasta\}`\}\s*fallback=\{<MarcoResumen>[\s\S]*?Preparando el resumen…/);
   });
 
   it("las funciones de Vercel corren en São Paulo (gru1), junto a Supabase (sa-east-1)", () => {

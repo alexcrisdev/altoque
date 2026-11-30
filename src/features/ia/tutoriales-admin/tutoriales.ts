@@ -167,6 +167,21 @@ export const TUTORIALES_ADMIN: Tutorial[] = [
     ],
     final: "¡Listo! Copia el enlace y compártelo solo con esa persona (vence en 1 hora y sirve una vez). Con él crea su contraseña y entra a su panel",
   },
+  // ---------- Dashboard (US-155: personalizable) ----------
+  {
+    id: "personalizar-dashboard", grupo: "Dashboard", nombre: "Personalizar mi dashboard", ruta: R.dashboard,
+    claves: [["personalizar", "dashboard"], ["personalizo", "dashboard"], ["personalizar", "tablero"], ["personalizo", "tablero"],
+      ["elegir", "tarjetas"], ["elijo", "tarjetas"], ["ordenar", "tarjetas"], ["ordeno", "tarjetas"], ["ocultar", "tarjetas"], ["oculto", "tarjetas"]],
+    descripcion: "Elige qué tarjetas ver en el Dashboard y en qué orden, o usa una vista rápida (Ventas, Cocina, Clientes). "
+      + "Ej.: «quiero ver menos cosas en el dashboard», «cómo dejo solo lo de la cocina», «cómo cambio el orden del tablero».",
+    pasos: [
+      { objetivo: "personalizar", texto: "Toca «⚙ Personalizar», al lado del período.", avanza: tocar },
+      { objetivo: "vistas-rapidas", texto: "Puedes elegir una vista rápida: Ventas, Cocina o Clientes. «Completo» muestra todo.", avanza: siguiente },
+      { objetivo: "lista-tarjetas", texto: "O arma la tuya: marca las tarjetas que quieres ver y ordénalas con ↑ ↓.", avanza: siguiente },
+      { objetivo: "guardar-tarjetas", texto: "Toca «Guardar». Sin guardar, nada cambia.", avanza: tocar },
+    ],
+    final: "¡Listo! Tu Dashboard muestra lo que elegiste. También puedes pedírmelo: «muéstrame solo la cocina»",
+  },
   // ---------- Bienvenida (un paso por pantalla) ----------
   {
     id: "bienvenida", grupo: "General", nombre: "AlToque en 1 minuto", ruta: R.mesas, oculto: true,

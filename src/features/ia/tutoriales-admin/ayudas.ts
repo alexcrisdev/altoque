@@ -4,6 +4,8 @@ import type { Ayudas } from "../../../components/toqui/tutorial/tipos";
 
 export const AYUDAS_ADMIN: Ayudas = {
   // Dashboard (US-155)
+  "personalizar": { titulo: "⚙ Personalizar", texto: "Elige qué tarjetas ver y en qué orden. Se guarda solo para ti. Toqui también te lo arma." },
+  "vistas-rapidas": { titulo: "Vistas rápidas", texto: "Tableros listos: Completo, Ventas, Cocina y Clientes. Luego puedes ajustarlos y tocar «Guardar»." },
   "periodo": { titulo: "Período", texto: "Hoy se actualiza solo. 7 y 30 días son días completos (terminan ayer). Con «Elegir fechas» ves hasta 90 días." },
   "resumen-ia": { titulo: "Resumen de IA", texto: "AlToque calcula los números y la IA solo los explica en pocas frases. En Hoy se renueva cada 30 minutos." },
   "preguntar-toqui": { titulo: "Pregúntale a Toqui", texto: "Abre el chat para preguntar más sobre tus ventas, tus platos o tus clientes." },
