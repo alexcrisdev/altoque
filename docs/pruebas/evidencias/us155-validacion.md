@@ -73,6 +73,54 @@ Arreglos (pedidos por Alexander):
   devuelve «no disponible»: el texto a medias no se muestra ni se guarda. Pruebas en `tests/unit/ia-base.test.ts`
   (respuesta simulada con `end_turn` y con `max_tokens`).
 
+## Rendimiento al cambiar de período (arreglo posterior)
+
+Medido con `next build` + `next start` y Supabase local con **2394 pedidos demo** de la Pollería (61 días,
+~39 por día; 4788 líneas, 7182 cambios de estado). Tiempo de navegación en el navegador, desde el toque
+hasta ver los datos (3 rondas).
+
+| Período | Antes | Después (1.ª vez) | Después (siguientes) |
+|---|---|---|---|
+| Hoy | 0,7–1,0 s | 0,8 s | 0,7–0,8 s (sigue en vivo, sin guardar) |
+| 7 días | 1,1–1,7 s | 0,5 s | **0,2–0,26 s** |
+| 30 días | 2,1–3,0 s | 0,9 s | **0,15–0,25 s** |
+
+Tiempo de cada consulta de `obtenerDashboard` antes del arreglo (servidor, con la sesión, ronda 2):
+
+| Consulta | Hoy | 7 días | 30 días |
+|---|---|---|---|
+| Pedidos de prueba (antes de todo, en serie) | 440–680 ms | 530–780 ms | 480–730 ms |
+| **Tiempo de cocina** (actual y anterior) | 90–125 ms | 280–500 ms | **1440–1900 ms** |
+| Platos (más y menos vendidos) | 55–80 ms | 70–76 ms | 460–550 ms |
+| Ventas (actual y anterior) | 60–90 ms | 75–105 ms | 295–410 ms |
+| Pedidos, satisfacción, productos, mesas, alertas | < 150 ms | < 40 ms | < 165 ms |
+| **Total en el servidor** | 550–780 ms | 840–1280 ms | 1960–2630 ms |
+
+**Lo que más pesa:** en 30 días, el **tiempo de cocina** (lee miles de cambios de estado y pedidos en lotes
+de 100, uno tras otro); en todos los períodos, la **búsqueda de pedidos de prueba** (corre antes que todo lo
+demás y recorre todo el historial). Gran parte es la RLS fila por fila: las mismas consultas con el cliente del
+servidor tardan mucho menos (pedidos de prueba 25–60 ms en vez de 450–700 ms; cocina 30 días ~600 ms en vez de
+~1400 ms).
+
+Qué se hizo (sin migración):
+
+1. **Respuesta inmediata:** al tocar, el botón se marca al instante, el texto bajo el selector dice «Cargando…»
+   (`role="status"`) y el contenido se atenúa con `aria-busy` sin cambiar de tamaño (transición con
+   `useTransition` + `router.push`, `src/features/dashboard/vista/zona-periodo.tsx`).
+2. **Datos guardados de períodos cerrados:** `obtenerDashboardGuardado` con `"use cache: remote"`,
+   `cacheLife("hours")` y `cacheTag("dashboard:<restaurante>")`; clave restaurante + tipo + rango
+   (`claveDashboard`). Hoy y las fechas que incluyen hoy siguen en vivo. Cancelar un pedido o marcar una
+   devolución borra la etiqueta (`estado-actions.ts`, `devoluciones-actions.ts`).
+   - **`remote` y no `use cache`:** en Vercel cada instancia tiene su propia memoria (casi nunca acertaría) y
+     borrar la etiqueta solo afectaría a la instancia que atendió la cancelación. El almacenamiento remoto se
+     comparte entre instancias. Según la guía de Next, el proveedor lo da solo (no hay que configurar nada en
+     `next.config.ts`); en local o en servidor propio, sin `cacheHandlers`, queda en memoria. Las mediciones
+     de arriba son con `next start` (una sola instancia).
+   - La caché no puede leer cookies: usa el cliente del servidor con el restaurante que valida `requerirPanel`.
+   - La **satisfacción no entra en la caché**: `order_ratings` solo la leen usuarios con sesión (US-093). Se
+     calcula en vivo (consulta chica), con la lista de pedidos de prueba guardada aparte.
+   - Si una sección falla, no se guarda (el Dashboard se calcula en vivo).
+
 ## Rutas que redirigen (servidor, 307)
 
 - `/admin/reportes` → `/admin` (los parámetros pasan solos: `/admin/reportes?desde=…&hasta=…` → `/admin?desde=…&hasta=…`).
@@ -84,7 +132,7 @@ Arreglos (pedidos por Alexander):
 |---|---|
 | `npx eslint` (archivos cambiados) | sin errores |
 | `npm run typecheck` | sin errores |
-| `npm test` | 122 archivos, 2016 pruebas OK (19 nuevas en `tests/unit/us155-dashboard.test.ts` y 3 en `ia-base.test.ts`) |
+| `npm test` | 123 archivos, todas OK (incluye 23 en `tests/unit/us155-dashboard.test.ts` y 3 en `ia-base.test.ts`) |
 | `npm run build` | compila |
 | `npm run test:integracion` (Supabase local) | 27 archivos, 207 pruebas OK |
 | E2E completo (IA_SIMULADA=1, Supabase local) | 46 OK, 1 omitida (boleta: sin Nubefact local) |

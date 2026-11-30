@@ -106,3 +106,36 @@ test("US-155: /admin/reportes redirige al Dashboard y el admin no ve «Descargar
     await expect(page.getByText(titulo, { exact: true })).toBeVisible();
   }
 });
+
+// US-155: respuesta inmediata al cambiar de período. La respuesta del servidor se retrasa a propósito
+// (1,5 s) para ver el estado de carga sin depender de lo rápida que sea la máquina.
+test("US-155: al tocar «30 días» se marca al instante, dice «Cargando…» y luego llegan los datos", async ({ page }) => {
+  await page.goto("/login");
+  await iniciarSesion(page, "dueno");
+  await expect(page.getByRole("heading", { name: "Ventas por hora (hoy)" })).toBeVisible();
+  const contenido = page.locator(".contenido-periodo");
+  await expect(contenido).toHaveAttribute("aria-busy", "false");
+  const tamanoAntes = await page.getByRole("region", { name: "Indicadores del período" }).boundingBox();
+
+  await page.route(/\/admin\?periodo=30d/, async (ruta) => {
+    await new Promise((listo) => setTimeout(listo, 1500));
+    await ruta.continue();
+  });
+  const treinta = periodo(page).getByRole("link", { name: "30 días" });
+  await treinta.click();
+
+  // Al instante: el botón marcado, «Cargando…» y el contenido atenuado (aria-busy), sin cambiar de tamaño.
+  await expect(treinta).toHaveAttribute("aria-current", "page", { timeout: 500 });
+  await expect(page.getByRole("status").filter({ hasText: "Cargando…" })).toBeVisible({ timeout: 500 });
+  await expect(contenido).toHaveAttribute("aria-busy", "true");
+  await expect(contenido).toHaveAttribute("data-cargando", "true");
+  const tamanoCargando = await page.getByRole("region", { name: "Indicadores del período" }).boundingBox();
+  expect(tamanoCargando?.height).toBe(tamanoAntes?.height);
+
+  // Luego, los datos de 30 días.
+  await expect(page).toHaveURL(/\/admin\?periodo=30d$/);
+  await expect(page.getByRole("heading", { name: "Ventas por día" })).toBeVisible();
+  await expect(page.getByText("Cargando…")).toHaveCount(0);
+  await expect(contenido).toHaveAttribute("aria-busy", "false");
+  await expect(page.getByText(/^Del \d+ \w+ al \d+ \w+ · comparado con/)).toBeVisible();
+});

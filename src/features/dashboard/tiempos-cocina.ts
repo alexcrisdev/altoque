@@ -1,5 +1,6 @@
 import "server-only";
 
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { crearClienteServidor } from "../../lib/supabase/server";
 import { esPedidoDePrueba, obtenerIdsPedidosDePrueba } from "./pedidos-de-prueba";
 import { rangoLimaAUtc } from "./ventas-logica";
@@ -41,9 +42,10 @@ async function leerTodas<T extends Fila>(consulta: () => Consulta<T>): Promise<T
   }
 }
 
+// US-155: `cliente` opcional (el Dashboard de períodos cerrados lo pasa desde su caché). Sin él, la sesión.
 export async function obtenerTiemposCocina(
   restauranteId: string, desde: string, hasta: string, idsDePrueba?: ReadonlySet<string>,
-  corteUtc?: string,
+  corteUtc?: string, cliente?: SupabaseClient,
 ): Promise<ResumenTiempos> {
   const { desdeUtc, hastaUtcExclusivo } = rangoLimaAUtc(desde, hasta);
   if (corteUtc !== undefined && (!Number.isFinite(Date.parse(corteUtc)) || Date.parse(corteUtc) < Date.parse(desdeUtc))) {
@@ -51,7 +53,7 @@ export async function obtenerTiemposCocina(
   }
   const fin = corteUtc && Date.parse(corteUtc) < Date.parse(hastaUtcExclusivo) ? corteUtc : hastaUtcExclusivo;
   if (!restauranteId.trim()) throw new Error("Restaurante no válido.");
-  const supabase = await crearClienteServidor();
+  const supabase = cliente ?? await crearClienteServidor();
   const candidatos = await leerTodas<Fila & { order_id: string }>(() => supabase
     .from("order_status_history").select("id, order_id", { count: "exact" })
     .eq("restaurant_id", restauranteId).eq("event", "STATUS")

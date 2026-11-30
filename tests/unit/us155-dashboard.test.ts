@@ -5,7 +5,8 @@ import {
   textoVariacion, variacion,
 } from "../../src/features/dashboard/dashboard-logica";
 import {
-  consultaPeriodo, diasEntre, leerPeriodo, MAX_DIAS_RANGO, nombreAnterior, textoAlcance, type Periodo,
+  claveDashboard, consultaPeriodo, diasEntre, etiquetaDashboard, leerPeriodo, MAX_DIAS_RANGO, nombreAnterior,
+  periodoCerrado, textoAlcance, type Periodo,
 } from "../../src/features/dashboard/periodo-logica";
 import {
   claveResumen, datosParaResumen, hayDatos, mensajeResumen, VIGENCIA_HOY_S,
@@ -211,5 +212,55 @@ describe("US-155 · rutas", () => {
     const pagina = readFileSync("src/app/admin/page.tsx", "utf8");
     expect(pagina).not.toMatch(/ReportesSecciones|TarjetaPrediccion|role="tablist"/);
     expect(pagina).toContain("/api/admin/reportes/ventas?desde=");
+  });
+
+  it("el resumen tiene key por período: al cambiar muestra «Preparando el resumen…» sin frenar el resto", () => {
+    const pagina = readFileSync("src/app/admin/page.tsx", "utf8");
+    expect(pagina).toMatch(/<Suspense key=\{`\$\{c\.periodo\.tipo\}:\$\{c\.periodo\.desde\}:\$\{c\.periodo\.hasta\}`\}\s*fallback=\{<MarcoResumen>[\s\S]*?Preparando el resumen…/);
+  });
+
+  it("las funciones de Vercel corren en São Paulo (gru1), junto a Supabase (sa-east-1)", () => {
+    expect(JSON.parse(readFileSync("vercel.json", "utf8"))).toEqual({ regions: ["gru1"] });
+  });
+});
+
+describe("US-155 · datos guardados de períodos cerrados", () => {
+  it("solo se guardan 7 días, 30 días y fechas pasadas; Hoy y las fechas con hoy siguen en vivo", () => {
+    expect(claveDashboard("rest-1", periodo({}))).toBeNull();
+    expect(claveDashboard("rest-1", periodo({ desde: "2026-11-20", hasta: "2026-11-29" }))).toBeNull();
+    expect(claveDashboard("rest-1", periodo({ periodo: "7d" }))).toEqual({
+      restauranteId: "rest-1", tipo: "7d", desde: "2026-11-22", hasta: "2026-11-28", etiqueta: "dashboard:rest-1",
+    });
+    expect(claveDashboard("rest-1", periodo({ periodo: "30d" }))).toMatchObject({ tipo: "30d", desde: "2026-10-30", hasta: "2026-11-28" });
+    expect(claveDashboard("rest-1", periodo({ desde: "2026-11-01", hasta: "2026-11-10" }))).toMatchObject({ tipo: "rango", desde: "2026-11-01", hasta: "2026-11-10" });
+  });
+
+  it("la clave es por restaurante y rango, y la etiqueta borra todo lo guardado del restaurante", () => {
+    const a = claveDashboard("rest-1", periodo({ periodo: "7d" }))!;
+    const b = claveDashboard("rest-2", periodo({ periodo: "7d" }))!;
+    expect(a.restauranteId).not.toBe(b.restauranteId);
+    expect(a.etiqueta).toBe(etiquetaDashboard("rest-1"));
+    expect(b.etiqueta).toBe("dashboard:rest-2");
+    // El día siguiente, «7 días» es otro rango (otra clave): no se mezclan.
+    const manana = claveDashboard("rest-1", periodo({ periodo: "7d" }, AHORA + 86_400_000))!;
+    expect([manana.desde, manana.hasta]).toEqual(["2026-11-23", "2026-11-29"]);
+  });
+
+  it("el período rehecho desde la clave es el mismo que ve la pantalla (mismo anterior)", () => {
+    for (const p of [periodo({ periodo: "7d" }), periodo({ periodo: "30d" }), periodo({ desde: "2026-11-01", hasta: "2026-11-10" })]) {
+      const clave = claveDashboard("rest-1", p)!;
+      const rehecho = periodoCerrado(clave.tipo, clave.desde, clave.hasta);
+      expect({ ...rehecho, hoy: p.hoy }).toEqual(p);
+    }
+  });
+
+  it("la caché es «use cache: remote» (compartida entre instancias) con cacheLife de horas y la etiqueta del restaurante; cancelar o devolver la borra", () => {
+    const guardado = readFileSync("src/features/dashboard/dashboard-guardado.ts", "utf8");
+    // «remote»: en Vercel la memoria de cada instancia casi nunca acierta y no se borraría en todas.
+    expect(guardado.match(/"use cache: remote";\s*cacheLife\("hours"\);\s*cacheTag\(etiquetaDashboard\(restauranteId\)\);/g)).toHaveLength(2);
+    expect(guardado).not.toMatch(/"use cache";/);
+    expect(guardado).toMatch(/SEGURIDAD: solo se llama con el restaurante validado por requerirPanel/);
+    expect(readFileSync("src/features/pedidos/estado-actions.ts", "utf8")).toMatch(/nuevoEstado === "CANCELLED"[\s\S]*updateTag\(etiquetaDashboard\(id\)\)/);
+    expect(readFileSync("src/features/pago-cierre/devoluciones-actions.ts", "utf8")).toMatch(/updateTag\(etiquetaDashboard\(id\)\)/);
   });
 });
