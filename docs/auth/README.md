@@ -8,6 +8,42 @@ Cada persona tiene su propia cuenta (Supabase Auth) y uno o más roles **por res
 (`staff_memberships`): Dueño, Administrador, Mesero, Cocina y Caja. Cada rol abre solo su panel
 (US-106). Una membresía desactivada no cuenta: en su siguiente página la persona va a `/sin-acceso`.
 
+## En resumen: cómo entra cada quien
+
+| Quién | Cómo entra |
+|---|---|
+| Dueño nuevo | `/registro` → **«Continuar con Google»** → «Datos de tu restaurante» → su panel |
+| Personal (admin, mesero, cocina, caja) | Lo **invita su restaurante** con un enlace → crea su contraseña. Después puede entrar también con Google si su correo es Gmail |
+| Alguien sin invitación | Entra con Google, pero ve «Pide a tu restaurante que te invite con este correo» |
+
+## Cómo se crea un restaurante (Fase 2)
+
+1. En `/login`, «¿Eres nuevo? **Crea tu restaurante**» lleva a `/registro`.
+2. **El registro es solo con Google** (decisión del equipo). La base compartida tiene activada la confirmación de
+   correo y el correo de prueba de Supabase solo envía 2 correos por hora a miembros del proyecto: un registro con
+   correo y contraseña fallaría en la demo. Además, Google comprueba que el correo es de la persona, así nadie
+   puede crear una cuenta con un correo ajeno.
+3. Después de Google, `/registro/restaurante` pide el nombre del restaurante, el del local principal y el de la
+   persona (viene de Google).
+4. La función de base **`crear_restaurante_propio`** crea en **una sola transacción**: el restaurante (con un slug
+   único), su local, las **10 categorías estándar** (US-148), el perfil y la membresía **OWNER**. Solo si la cuenta
+   aún no pertenece a ningún restaurante: no se pueden crear dos, ni usarla para entrar a un restaurante ajeno.
+5. Entra a `/admin` y Toqui ofrece la bienvenida y «Primeros pasos» (US-154).
+
+## «Continuar con Google» (Fase 3)
+
+- Botón en `/login` y `/registro`. El servidor pide a Supabase la dirección de Google (`signInWithOAuth`, flujo
+  PKCE) y Google vuelve a **`/auth/callback`**, donde el servidor cambia el código por la sesión
+  (`exchangeCodeForSession`).
+- Después: con roles → su panel; desde `/registro` y sin restaurante → «Datos de tu restaurante»; sin roles →
+  `/sin-acceso` con «Pide a tu restaurante que te invite con este correo».
+- El parámetro `next` solo acepta rutas internas (nada de redirecciones abiertas a otros sitios).
+- **Misma cuenta:** Supabase une automáticamente las identidades con el mismo correo verificado. Si invitaste un
+  Gmail y esa persona luego entra con Google, sigue siendo el mismo usuario con su rol (detalle en
+  [google.md](google.md)).
+- El botón solo aparece con `NEXT_PUBLIC_GOOGLE_LOGIN=1`. La configuración (Google Cloud, Supabase y Vercel) está en
+  [google.md](google.md).
+
 ## Cómo se invita a una persona (Fase 1)
 
 1. El dueño o el admin entra a **⚙ Mi restaurante → Equipo** (al pie del menú) y toca **+ Invitar persona**:
@@ -61,7 +97,9 @@ quién y cuándo (últimos 50), para dueño y admin.
 
 ## Qué protege la base de datos (no solo la pantalla)
 
-Migración `20261129150000_us169_equipo_y_accesos.sql` (aditiva):
+Dos migraciones aditivas (se aplican en este orden):
+
+1. `20261129150000_us169_equipo_y_accesos.sql` (equipo):
 
 - **`staff_changes`** (historial): RLS, solo dueño y admin de ese restaurante lo leen; nadie lo escribe
   desde el navegador.
@@ -77,11 +115,15 @@ Migración `20261129150000_us169_equipo_y_accesos.sql` (aditiva):
 - Las políticas existentes de `staff_memberships` (US-028) no cambian: el admin ya no podía crear dueños
   ni tocar las filas de dueño.
 
+2. `20261130120000_us169_crear_restaurante_propio.sql` (registro): la función `crear_restaurante_propio`
+   (`security definer`, `search_path` vacío, solo `authenticated`), que exige sesión, valida los textos, crea todo
+   en una transacción y rechaza si la cuenta ya tiene un restaurante.
+
 La clave de servicio solo se usa en el servidor (`crearClienteAdmin`, `server-only`).
 
 ## Mejoras futuras
 
-- Correo propio (SMTP) para enviar el enlace automáticamente.
+- Correo propio (SMTP) para enviar el enlace automáticamente (y, con él, permitir también el registro con correo).
 - Acceso por celular (SMS): necesita un proveedor pagado (Twilio u otro).
 - Verificación en dos pasos (2FA, TOTP) para dueños y admins.
 - Transferir la propiedad (asignar el rol Dueño a otra persona) con confirmación.
