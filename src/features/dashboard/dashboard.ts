@@ -10,6 +10,7 @@ import { mesas, pagosDelRango, pedidosDelRango, stock, type Cliente } from "./pa
 import { ventasPorHora, type EstadoMesa } from "./panel-vivo-logica";
 import { ConsultaPedidosDePruebaError, esPedidoDePrueba, obtenerIdsPedidosDePrueba } from "./pedidos-de-prueba";
 import type { Periodo, Rango } from "./periodo-logica";
+import { TODAS_LAS_CONSULTAS, type GrupoConsulta } from "./tarjetas";
 import { obtenerSatisfaccion } from "./satisfaccion";
 import { obtenerTendencias } from "./tendencias";
 import { obtenerTiemposCocina } from "./tiempos-cocina";
@@ -85,12 +86,16 @@ async function pendientesHoy(supabase: Cliente, restauranteId: string, ids: Read
 // todas las consultas filtran por este restaurante, que siempre viene de requerirPanel.
 export async function obtenerDashboard(
   restauranteId: string, periodo: Periodo, ahora = Date.now(), cliente?: Cliente,
-  // false: no calcula la satisfacción (la caché no puede leer order_ratings: solo usuarios con sesión).
-  conSatisfaccion = true,
+  // US-155 (personalizable): solo se consulta lo que piden las tarjetas visibles.
+  grupos: ReadonlySet<GrupoConsulta> = TODAS_LAS_CONSULTAS,
 ): Promise<DatosDashboard> {
   if (!restauranteId.trim()) throw new Error("Restaurante inválido.");
   const supabase = cliente ?? await crearClienteServidor();
-  const ids = await obtenerIdsPedidosDePrueba(supabase, restauranteId);
+  const enHoy = periodo.tipo === "hoy";
+  const pide = (g: GrupoConsulta) => grupos.has(g) && (g !== "vivo" || enHoy);
+  // Sin ninguna consulta (por ejemplo, solo el mapa de calor) ni siquiera se buscan los pedidos de prueba.
+  const algo = [...grupos].some(pide);
+  const ids = algo ? await obtenerIdsPedidosDePrueba(supabase, restauranteId) : new Set<string>();
   const actual: Rango = { desde: periodo.desde, hasta: periodo.hasta };
   const corteActual = periodo.corte?.actualUtc;
   const corteAnterior = periodo.corte?.anteriorUtc;
@@ -108,23 +113,22 @@ export async function obtenerDashboard(
     }
   }
 
-  const enHoy = periodo.tipo === "hoy";
   const [pagos, pagosAntes, pedidos, pedidosAntes, cocina, cocinaAntes, sat, satAntes, tendencias, activos, vivo, alertasStock, pendientes] =
     await Promise.all([
-      seguro("ventas", () => resumenPagos(supabase, restauranteId, actual, ids, corteActual)),
-      seguro("ventas-anterior", () => resumenPagos(supabase, restauranteId, periodo.anterior, ids, corteAnterior)),
-      seguro("pedidos", () => pedidosDelRango(supabase, restauranteId, actual.desde, actual.hasta, ids, corteActual)),
-      seguro("pedidos-anterior", () => pedidosDelRango(supabase, restauranteId, periodo.anterior.desde, periodo.anterior.hasta, ids, corteAnterior)),
+      pide("ventas") ? seguro("ventas", () => resumenPagos(supabase, restauranteId, actual, ids, corteActual)) : null,
+      pide("ventas") ? seguro("ventas-anterior", () => resumenPagos(supabase, restauranteId, periodo.anterior, ids, corteAnterior)) : null,
+      pide("pedidos") ? seguro("pedidos", () => pedidosDelRango(supabase, restauranteId, actual.desde, actual.hasta, ids, corteActual)) : null,
+      pide("pedidos") ? seguro("pedidos-anterior", () => pedidosDelRango(supabase, restauranteId, periodo.anterior.desde, periodo.anterior.hasta, ids, corteAnterior)) : null,
       // Sin corte en el período actual: nada termina «después de ahora» y así vienen las etapas.
-      seguro("cocina", () => cocinaMin(supabase, restauranteId, actual, ids)),
-      seguro("cocina-anterior", () => cocinaMin(supabase, restauranteId, periodo.anterior, ids, corteAnterior)),
-      conSatisfaccion ? seguro("satisfaccion", () => estrellas(supabase, restauranteId, actual, ids, corteActual)) : null,
-      conSatisfaccion ? seguro("satisfaccion-anterior", () => estrellas(supabase, restauranteId, periodo.anterior, ids, corteAnterior)) : null,
-      seguro("platos", () => obtenerTendencias(restauranteId, actual.desde, actual.hasta, ids, TODOS_LOS_PLATOS, supabase)),
-      seguro("productos", () => productosActivos(supabase, restauranteId)),
-      enHoy ? seguro("mesas", () => mesas(supabase, restauranteId, ids)) : null,
-      enHoy ? seguro("stock", () => stock(restauranteId, periodo.hoy)) : null,
-      enHoy ? seguro("alertas", () => pendientesHoy(supabase, restauranteId, ids, ahora)) : null,
+      pide("cocina") ? seguro("cocina", () => cocinaMin(supabase, restauranteId, actual, ids)) : null,
+      pide("cocina") ? seguro("cocina-anterior", () => cocinaMin(supabase, restauranteId, periodo.anterior, ids, corteAnterior)) : null,
+      pide("satisfaccion") ? seguro("satisfaccion", () => estrellas(supabase, restauranteId, actual, ids, corteActual)) : null,
+      pide("satisfaccion") ? seguro("satisfaccion-anterior", () => estrellas(supabase, restauranteId, periodo.anterior, ids, corteAnterior)) : null,
+      pide("platos") ? seguro("platos", () => obtenerTendencias(restauranteId, actual.desde, actual.hasta, ids, TODOS_LOS_PLATOS, supabase)) : null,
+      pide("platos") ? seguro("productos", () => productosActivos(supabase, restauranteId)) : null,
+      pide("vivo") ? seguro("mesas", () => mesas(supabase, restauranteId, ids)) : null,
+      pide("vivo") ? seguro("stock", () => stock(restauranteId, periodo.hoy)) : null,
+      pide("vivo") ? seguro("alertas", () => pendientesHoy(supabase, restauranteId, ids, ahora)) : null,
     ]);
 
   const serie = enHoy
@@ -143,7 +147,7 @@ export async function obtenerDashboard(
     menos: tendencias && activos ? menosVendidos(activos, tendencias.productos) : [],
     metodos: pagos?.porMetodo ?? null,
     tiempos: cocina?.tiempos ?? null,
-    enVivo: enHoy
+    enVivo: pide("vivo")
       ? {
           mesas: vivo?.mesas ?? [],
           alertas: armarAlertas({

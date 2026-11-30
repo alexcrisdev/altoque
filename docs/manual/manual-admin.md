@@ -59,6 +59,7 @@ actualiza su sección y vuelve a correr `npm run ia:indexar-manual`.
 - También ves ventas por hora (Hoy) o por día con el pico resaltado, los 5 más vendidos y los 5 menos vendidos, los pagos por método y, en Hoy, alertas y mesas en vivo.
 - Abajo, plegados: «Mapa de calor», «Tiempos de cocina por etapa», «Actividad y tiempos de hoy» y «¿Cómo se calculan?». El dueño baja los pagos del período con «Descargar CSV».
 - 7 y 30 días son días completos que terminan ayer. Todo en hora de Lima; solo pagos confirmados y sin pedidos de prueba. La sugerencia de cuánto preparar está en Productos.
+- «⚙ Personalizar» (junto al período): elige qué tarjetas ver y en qué orden con ↑ ↓, o una vista rápida (Completo, Ventas, Cocina o Clientes), y toca «Guardar». Se guarda solo para ti. También puedes pedírselo a Toqui («muéstrame solo la cocina», «quita el mapa de calor»): te propone y tú tocas «Aplicar».
 
 ## Roles del personal
 
