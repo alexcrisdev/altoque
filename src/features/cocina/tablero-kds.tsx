@@ -7,7 +7,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { obtenerKds, cambiarEstadoKds } from "./kds-actions";
 import { minutosDesde } from "./cocina-logica";
 import { asignarAtajos, colorEspera, crearSeguimientoLlegadas, deshacerVigente, diaLima, ETIQUETA_ESPERA, numeroAtajo, pedidosDelDia, PLAZO_DESHACER_KDS, resumenPreparacion } from "./kds-logica";
-import { leerPedido, PREFERENCIA_LECTURA_KDS, sugerenciasAgruparPedidos, vozDisponible } from "./lectura-pedidos";
+import { crearColaLectura, PREFERENCIA_LECTURA_KDS, sugerenciasAgruparPedidos, textosDeLlegada, vozDisponible } from "./lectura-pedidos";
 import { reproducirTonoAviso } from "../pedidos/notificaciones";
 import { ReportarIncidencia, MarcarIncidenciaResuelta } from "./reportar-incidencia";
 import { describirDestino } from "../pedidos/modalidad";
@@ -48,11 +48,14 @@ export function TableroKds({ inicial, tv }: { inicial: Panel; tv: boolean }) {
   const [guardando, setGuardando] = useState(false);
   const [ultimoListo, setUltimoListo] = useState<{ id: string; confirmadoEn: string } | null>(null);
   const [mensaje, setMensaje] = useState("");
-  const [sonido, setSonido] = useState(false);
+  const [audioHabilitado, setAudioHabilitado] = useState(false);
   const [lecturaDisponible, setLecturaDisponible] = useState(false);
   const [lecturaActiva, setLecturaActiva] = useState(false);
   const [observarNuevos] = useState(() => crearSeguimientoLlegadas());
+  const [colaLectura] = useState(() => crearColaLectura());
   const audio = useRef<AudioContext | null>(null);
+  const gestoAudio = useRef(false);
+  const porAnunciar = useRef<PedidoCocina[]>([]);
   const ocupado = useRef(false);
   const montado = useRef(true);
   const refrescando = useRef(false);
@@ -62,28 +65,40 @@ export function TableroKds({ inicial, tv }: { inicial: Panel; tv: boolean }) {
     setVista(combinar(vista, inicial));
   }
 
-  async function habilitarSonido() {
+  const habilitarAudio = useCallback(() => {
+    if (gestoAudio.current) return;
+    gestoAudio.current = true;
+    setAudioHabilitado(true);
     try {
       audio.current ??= new AudioContext();
-      await audio.current.resume();
-      if (montado.current) setSonido(audio.current.state === "running");
+      void audio.current.resume().catch(() => {});
     } catch { /* El tablero visual sigue funcionando. */ }
-  }
+  }, []);
+
+  const tocarTono = useCallback(() => {
+    const contexto = audio.current;
+    if (contexto?.state === "suspended") {
+      void contexto.resume().then(() => {
+        if (montado.current) reproducirTonoAviso(contexto);
+      }).catch(() => {});
+    } else {
+      reproducirTonoAviso(contexto);
+    }
+  }, []);
 
   useEffect(() => {
     montado.current = true;
     const reloj = window.setInterval(() => setAhora(Date.now()), 250);
-    const habilitar = () => { void habilitarSonido(); };
-    window.addEventListener("pointerdown", habilitar);
+    window.addEventListener("click", habilitarAudio, { once: true });
     return () => {
       montado.current = false;
       window.clearInterval(reloj);
-      window.removeEventListener("pointerdown", habilitar);
+      window.removeEventListener("click", habilitarAudio);
       const contexto = audio.current;
       audio.current = null;
       if (contexto && contexto.state !== "closed") void contexto.close().catch(() => {});
     };
-  }, []);
+  }, [habilitarAudio]);
 
   const panel = vista.datos;
   useEffect(() => {
@@ -95,14 +110,18 @@ export function TableroKds({ inicial, tv }: { inicial: Panel; tv: boolean }) {
     });
     return () => {
       window.clearTimeout(cargar);
+      colaLectura.cancelar();
       if (vozDisponible()) window.speechSynthesis.cancel();
     };
-  }, []);
+  }, [colaLectura]);
 
   function alternarLectura() {
     const activa = !lecturaActiva;
     setLecturaActiva(activa);
-    if (!activa) window.speechSynthesis.cancel();
+    if (!activa) {
+      colaLectura.cancelar();
+      window.speechSynthesis.cancel();
+    }
     try {
       window.localStorage.setItem(PREFERENCIA_LECTURA_KDS, activa ? "1" : "0");
     } catch { /* Conserva la elección durante esta visita. */ }
@@ -110,19 +129,19 @@ export function TableroKds({ inicial, tv }: { inicial: Panel; tv: boolean }) {
 
   useEffect(() => {
     if (!panel.ok) return;
-    const nuevos = observarNuevos(pedidosDelDia(panel.pedidos, panel.actualizadoEn));
+    const delDia = pedidosDelDia(panel.pedidos, panel.actualizadoEn);
+    porAnunciar.current.push(...observarNuevos(delDia));
+    if (!audioHabilitado || !porAnunciar.current.length) return;
+    const avisosPendientes = new Set(porAnunciar.current.map(({ id }) => id));
+    const nuevos = delDia.filter((pedido) => pedido.estado === "IN_PROGRESS" && avisosPendientes.has(pedido.id));
+    porAnunciar.current = [];
     if (!nuevos.length) return;
     if (lecturaActiva && lecturaDisponible) {
-      try {
-        nuevos.forEach(leerPedido);
-        return;
-      } catch { /* Si falla la síntesis, usa el tono habitual. */ }
+      colaLectura.agregar(textosDeLlegada(nuevos), tocarTono);
+    } else {
+      tocarTono();
     }
-    try {
-      audio.current ??= new AudioContext();
-      reproducirTonoAviso(audio.current);
-    } catch { /* Audio opcional: nunca bloquea los pedidos nuevos. */ }
-  }, [panel, observarNuevos, lecturaActiva, lecturaDisponible]);
+  }, [panel, observarNuevos, audioHabilitado, lecturaActiva, lecturaDisponible, colaLectura, tocarTono]);
 
   useEffect(() => {
     let activo = true;
@@ -241,8 +260,11 @@ export function TableroKds({ inicial, tv }: { inicial: Panel; tv: boolean }) {
 
   return <div data-kds className={`kds-tablero rounded-2xl py-5 [&_button:focus-visible]:outline-4 [&_button:focus-visible]:outline-offset-2 [&_button:focus-visible]:outline-white [&_button:focus-visible]:ring-4 [&_button:focus-visible]:ring-marino ${tv ? "space-y-6 text-2xl lg:text-3xl" : "space-y-5 text-lg"}`}>
     {error && <p role="alert" className="rounded-lg bg-peligro-fondo p-3 text-peligro-texto">{error}</p>}
+    {!audioHabilitado && <Boton type="button" tamano="propio" esquina="lg" onClick={habilitarAudio}
+      className="sticky top-2 z-10 min-h-14 w-full px-4 py-3 text-lg font-bold">
+      <span aria-hidden="true">🔔 </span>Toca aquí para activar la lectura y el sonido
+    </Boton>}
     {!tv ? <div className="kds-herramientas flex flex-wrap items-center gap-3">
-      <Boton type="button" variante="contorno" tamano="propio" esquina="lg" onClick={habilitarSonido} className="px-4 py-2">{sonido ? "Sonido activado" : "Activar sonido"}</Boton>
       <p>Teclas 1–9: Listo · 0: Deshacer</p>
       <Boton type="button" variante="contorno" tamano="propio" esquina="lg" disabled={guardando} onClick={() => {
         setVista((previa) => ({ ...previa, atajos: asignarAtajos(preparacion) }));
@@ -252,7 +274,7 @@ export function TableroKds({ inicial, tv }: { inicial: Panel; tv: boolean }) {
       {deshacer && <Boton type="button" tamano="propio" esquina="lg" aria-label={`Deshacer el pedido N.º ${deshacer.numero}`} disabled={guardando} onClick={() => void guardar(deshacer, true)} className="mov-deshacer px-4 py-3 font-bold">
         Deshacer pedido {deshacer.numero} (0) · {Math.ceil((Date.parse(ultimoListo!.confirmadoEn) + PLAZO_DESHACER_KDS - ahora) / 1000)} s
       </Boton>}
-    </div> : <p className="text-texto-suave">Modo TV · {sonido ? "Sonido activado" : "Toca la pantalla para habilitar el sonido"}</p>}
+    </div> : <p className="text-texto-suave">Modo TV</p>}
     {!tv && <ComandoVozKds pedidos={preparacion} guardando={guardando} confirmar={(pedido) => void guardar(pedido)} />}
     {!tv && lecturaDisponible && <Boton type="button" variante="contorno" tamano="propio" esquina="lg"
       aria-pressed={lecturaActiva} onClick={alternarLectura} className="px-4 py-2">

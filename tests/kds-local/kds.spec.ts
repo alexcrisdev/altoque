@@ -1,6 +1,30 @@
 import { test, expect } from "@playwright/test";
 import type {} from "./acciones";
 
+const activarAudio = "Toca aquí para activar la lectura y el sonido";
+
+test("mejoras de cocina · aviso de audio en escritorio, móvil y TV", async ({ page }) => {
+  await page.goto("/tests/kds-local/index.html");
+  const aviso = page.getByRole("button", { name: activarAudio });
+  await expect(aviso).toBeVisible();
+  if (process.env.KDS_CAPTURAR_MEJORAS === "1") {
+    await page.screenshot({ path: "docs/pruebas/evidencias/us165-activar-audio-escritorio.png" });
+  }
+  await page.setViewportSize({ width: 360, height: 800 });
+  await expect(aviso).toBeVisible();
+  if (process.env.KDS_CAPTURAR_MEJORAS === "1") {
+    await page.screenshot({ path: "docs/pruebas/evidencias/us165-activar-audio-360px.png" });
+  }
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.goto("/tests/kds-local/index.html?modo=tv");
+  await expect(aviso).toBeVisible();
+  if (process.env.KDS_CAPTURAR_MEJORAS === "1") {
+    await page.screenshot({ path: "docs/pruebas/evidencias/us165-activar-audio-tv.png" });
+  }
+  await aviso.click();
+  await expect(aviso).toHaveCount(0);
+});
+
 test("US-165 anuncia el pedido una vez, agrupa y conserva el silencio", async ({ page }) => {
   await page.addInitScript(() => {
     const leidos: { texto: string; idioma: string }[] = [];
@@ -12,6 +36,9 @@ test("US-165 anuncia el pedido una vez, agrupa y conserva el silencio", async ({
   });
   await page.goto("/tests/kds-local/index.html");
   await page.getByRole("button", { name: "Activar lectura de pedidos" }).click();
+  await page.reload();
+  const aviso = page.getByRole("button", { name: activarAudio, exact: true });
+  await expect(aviso).toBeVisible();
   await page.evaluate(() => {
     const original = window.kds.pedidos[0];
     original.items[0].observacion = null;
@@ -22,7 +49,11 @@ test("US-165 anuncia el pedido una vez, agrupa y conserva el silencio", async ({
     window.dispatchEvent(new Event("online"));
   });
   const leidos = () => page.evaluate(() => (window as unknown as { pedidosLeidos: unknown[] }).pedidosLeidos);
-  await expect.poll(leidos, { timeout: 10_000 }).toEqual([{ idioma: "es-PE", texto: "Nuevo: Mesa 3, 2 porciones de Ceviche clásico. Atención, alergia a Mariscos." }]);
+  await expect(page.getByRole("button", { name: "Marcar listo el pedido N.º 11", exact: true })).toBeVisible();
+  expect(await leidos()).toHaveLength(0);
+  await aviso.click();
+  await expect(aviso).toHaveCount(0);
+  await expect.poll(leidos, { timeout: 10_000 }).toEqual([{ idioma: "es-PE", texto: "Nuevo: Mesa 3, 2 de Ceviche clásico. Atención, alergia a Mariscos." }]);
   await expect(page.getByRole("region", { name: "Resumen pendiente" })).toContainText("Hay 2 porciones pendientes de Ceviche clásico");
   const consultas = await page.evaluate(() => window.kds.consultas);
   await page.evaluate(() => window.dispatchEvent(new Event("online")));
@@ -157,7 +188,7 @@ test("teclado numérico, edición y vencimiento de Deshacer", async ({ page }) =
 
 test("pedidos nuevos suenan una vez, cancelados parpadean y entregados desaparecen", async ({ page }) => {
   await page.goto("/tests/kds-local/index.html");
-  await page.getByRole("button", { name: "Activar sonido" }).click();
+  await page.getByRole("button", { name: activarAudio }).click();
   await page.evaluate(() => {
     const nuevo = structuredClone(window.kds.pedidos[0]);
     nuevo.id = "nuevo"; nuevo.numero = 11; nuevo.creadoEn = new Date().toISOString();
@@ -174,9 +205,11 @@ test("pedidos nuevos suenan una vez, cancelados parpadean y entregados desaparec
   expect(await page.evaluate(() => window.kds.tonos)).toBe(1);
 });
 
-test("modo TV no muestra botones ni acepta atajos", async ({ page }) => {
+test("modo TV solo permite activar el audio y no acepta atajos", async ({ page }) => {
   await page.goto("/tests/kds-local/index.html?modo=tv");
   await expect(page.getByText("Modo TV", { exact: false })).toBeVisible();
+  await expect(page.getByRole("button")).toHaveCount(1);
+  await page.getByRole("button", { name: activarAudio }).click();
   await expect(page.getByRole("button")).toHaveCount(0);
   await page.keyboard.press("1");
   await page.keyboard.press("0");
@@ -210,7 +243,7 @@ test("mantiene pedidos ante un error de consulta y se recupera", async ({ page }
 
 test("excluye ayer, aplica los tres colores y funciona sin audio", async ({ page }) => {
   await page.goto("/tests/kds-local/index.html");
-  await page.getByRole("button", { name: "Activar sonido" }).waitFor();
+  await page.getByRole("button", { name: activarAudio }).waitFor();
   await page.evaluate(() => {
     Object.defineProperty(window, "AudioContext", { value: undefined });
     const fecha = Date.now();
@@ -219,7 +252,7 @@ test("excluye ayer, aplica los tres colores y funciona sin audio", async ({ page
     window.kds.pedidos.find((p) => p.numero === 3)!.creadoEn = new Date(fecha - 11 * 60000).toISOString();
     window.kds.pedidos.find((p) => p.numero === 4)!.creadoEn = new Date(fecha).toISOString();
   });
-  await page.getByRole("button", { name: "Activar sonido" }).click();
+  await page.getByRole("button", { name: activarAudio }).click();
   await expect(page.getByRole("button", { name: "Marcar listo el pedido N.º 1", exact: true })).toHaveCount(0, { timeout: 7000 });
   await expect(page.getByRole("button", { name: "Marcar listo el pedido N.º 2", exact: true })).toHaveClass(/bg-peligro-fondo/);
   await expect(page.getByRole("button", { name: "Marcar listo el pedido N.º 3", exact: true })).toHaveClass(/bg-aviso-fondo/);
