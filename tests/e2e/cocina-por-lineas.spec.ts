@@ -34,6 +34,9 @@ test("US-164: cocina marca el ceviche y el mesero recibe el aviso en vivo", asyn
   });
   expect(registro.error).toBeNull();
   const propio = await cuentaPropia(pedido);
+  const caja = await pedido.staff("caja");
+  await caja.goto(propio.ruta);
+  await pagarEfectivo(caja, await saldoVisible(caja));
   const linea = await pedido.admin.from("order_items").select("id").eq("order_id", propio.id)
     .eq("product_name", ceviche).single();
   expect(linea.error).toBeNull();
@@ -67,6 +70,10 @@ test("US-164: cocina marca el ceviche y el mesero recibe el aviso en vivo", asyn
     name: `Marcar listo el pedido N.º ${propio.daily_number}`, exact: true,
   }) });
   await tarjeta.getByRole("button", { name: `Marcar listo ${ceviche}` }).click();
+  await expect.poll(async () => {
+    const estado = await pedido.admin.from("order_items").select("status").eq("id", rpc.p_linea_id).single();
+    return estado.data?.status;
+  }).toBe("READY");
   await expect(aviso).toBeVisible();
   expect((await cuentaPropia(pedido)).status).toBe("IN_PROGRESS");
   await mesero.goto(`/mesero/pedidos/${propio.id}`);
@@ -75,9 +82,6 @@ test("US-164: cocina marca el ceviche y el mesero recibe el aviso en vivo", asyn
     const estado = await pedido.admin.from("order_items").select("status").eq("id", rpc.p_linea_id).single();
     return estado.data?.status;
   }).toBe("DELIVERED");
-  const caja = await pedido.staff("caja");
-  await caja.goto(propio.ruta);
-  await pagarEfectivo(caja, await saldoVisible(caja));
   const cajaApi = await pedido.api("caja");
   const cierre = await cajaApi.rpc("cerrar_cuenta", { p_sesion_id: propio.table_session_id, p_pedido_id: null, p_motivo: null });
   expect(cierre.error?.message).toBe("PEDIDOS_SIN_ENTREGAR");
