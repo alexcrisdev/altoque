@@ -42,6 +42,7 @@ function entradaFormulario(formData: FormData) {
     imageUrl: formData.get("imageUrl"),
     porcentajeAlcohol: formData.get("porcentajeAlcohol"),
     ml: formData.get("ml"),
+    requierePreparacion: formData.get("requierePreparacion"),
   };
 }
 

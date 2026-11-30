@@ -12,6 +12,7 @@ export type EntradaProducto = {
   // US-156: solo cuentan en la categoría «Bebidas con alcohol».
   porcentajeAlcohol?: unknown;
   ml?: unknown;
+  requierePreparacion?: unknown;
 };
 
 export type ProductoValidado = {
@@ -24,6 +25,7 @@ export type ProductoValidado = {
   imageUrl: string | null;
   alcoholPercent: number | null;
   volumeMl: number | null;
+  requierePreparacion?: boolean;
 };
 
 export type CampoProducto = keyof EntradaProducto;
@@ -53,6 +55,10 @@ export function validarProducto(
   opciones: { conAlcohol?: boolean } = {},
 ): ResultadoValidacionProducto {
   const errores: Partial<Record<CampoProducto, string>> = {};
+  const preparacion = entrada.requierePreparacion;
+  if (preparacion != null && preparacion !== "true" && preparacion !== "false") {
+    errores.requierePreparacion = "Revisa si el producto se prepara en cocina.";
+  }
 
   const nombre = typeof entrada.nombre === "string" ? entrada.nombre.trim() : "";
   if (!nombre) errores.nombre = "Escribe el nombre del producto.";
@@ -131,6 +137,7 @@ export function validarProducto(
       imageUrl,
       alcoholPercent,
       volumeMl,
+      ...(preparacion == null ? {} : { requierePreparacion: preparacion === "true" }),
     },
   };
 }

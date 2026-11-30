@@ -18,7 +18,12 @@ describe("suscripción Realtime del mesero", () => {
     }),
     subscribe: vi.fn((callback: typeof suscriptor) => { suscriptor = callback; return canal; }),
   };
-  const cliente = { channel: vi.fn(() => canal), removeChannel: vi.fn().mockResolvedValue("ok") };
+  const cliente = {
+    auth: { getSession: vi.fn().mockResolvedValue({ data: { session: { access_token: "jwt-mesero" } } }) },
+    realtime: { setAuth: vi.fn().mockResolvedValue(undefined) },
+    channel: vi.fn(() => canal),
+    removeChannel: vi.fn().mockResolvedValue("ok"),
+  };
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -27,11 +32,13 @@ describe("suscripción Realtime del mesero", () => {
     vi.mocked(crearClienteNavegador).mockReturnValue(cliente as never);
   });
 
-  it("filtra por restaurante, entrega cambios y limpia el canal al desmontar", () => {
+  it("filtra por restaurante, entrega cambios y limpia el canal al desmontar", async () => {
     const alCambiar = vi.fn();
     const alEstado = vi.fn();
     const cancelar = suscribirPedidosRestaurante("restaurante-1", () => 7, alCambiar, alEstado);
-    expect(cliente.channel).toHaveBeenCalledExactlyOnceWith("mesero-pedidos:restaurante-1");
+    await vi.waitFor(() => expect(cliente.channel).toHaveBeenCalledExactlyOnceWith("mesero-pedidos:restaurante-1"));
+    expect(cliente.realtime.setAuth).toHaveBeenCalledExactlyOnceWith("jwt-mesero");
+    expect(cliente.realtime.setAuth).toHaveBeenCalledBefore(cliente.channel);
     suscriptor?.("SUBSCRIBED");
     handler?.({ new: {
       id: "pedido-1", restaurant_id: "restaurante-1", order_number: 42, status: "READY",
@@ -46,9 +53,10 @@ describe("suscripción Realtime del mesero", () => {
     expect(cliente.removeChannel).toHaveBeenCalledExactlyOnceWith(canal);
   });
 
-  it("descarta filas de otro restaurante incluso si el callback recibiera una fila ajena", () => {
+  it("descarta filas de otro restaurante incluso si el callback recibiera una fila ajena", async () => {
     const alCambiar = vi.fn();
     suscribirPedidosRestaurante("restaurante-1", () => 1, alCambiar, vi.fn());
+    await vi.waitFor(() => expect(handler).toBeDefined());
     handler?.({ new: {
       id: "pedido-ajeno", restaurant_id: "restaurante-2", order_number: 9, status: "READY",
       ready_at: "2026-11-10T15:00:00Z", modality: "DINE_IN", dining_table_id: "mesa-1", customer_name: null,

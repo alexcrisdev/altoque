@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { Boton, MensajeEstado, Tarjeta } from "../../components/ui";
 import { detectarNuevos, textoAntiguedad } from "./alertas-logica";
 import { minutosDesde } from "./panel-logica";
@@ -22,6 +23,9 @@ export function AlertasMesero({ restauranteId, mesas, pedidos, solicitudes, actu
   error?: boolean;
   errorSolicitudes?: boolean;
 }) {
+  const router = useRouter();
+  const lineasVistas = useRef<Set<string> | null>(null);
+  const cambiosLineas = useRef(new Map<string, string>());
   const idsVistos = useRef<Set<string> | null>(null);
   const idsAyudaVistos = useRef<Set<string> | null>(null);
   const idsAtendidas = useRef(new Set<string>());
@@ -45,16 +49,18 @@ export function AlertasMesero({ restauranteId, mesas, pedidos, solicitudes, actu
     numerosMesa.current = Object.fromEntries(mesas.map((mesa) => [mesa.id, mesa.numero]));
   }, [mesas]);
 
-  const avisarPedidoListo = useCallback((pedido: PedidoParaAviso, clave: string) => {
-    const idAviso = `listo:${clave}`;
+  const avisar = useCallback((idAviso: string, texto: string) => {
     emitirAviso({
       audio: sonidoActivo.current ? audio.current : null,
       mostrar: () => setAvisos((actuales) => actuales.some((aviso) => aviso.id === idAviso) ? actuales : [
         ...actuales,
-        { id: idAviso, texto: textoPedidoListo(pedido) },
+        { id: idAviso, texto },
       ]),
     });
   }, []);
+  const avisarPedidoListo = useCallback((pedido: PedidoParaAviso, clave: string) => {
+    avisar(`listo:${clave}`, textoPedidoListo(pedido));
+  }, [avisar]);
 
   useEffect(() => {
     const tituloOriginal = document.title;
@@ -108,6 +114,27 @@ export function AlertasMesero({ restauranteId, mesas, pedidos, solicitudes, actu
   }, [pedidos, avisarPedidoListo]);
 
   useEffect(() => {
+    if (!pedidos) return;
+    const anteriores = lineasVistas.current;
+    const actuales = new Set<string>();
+    const nuevos: Aviso[] = [];
+    for (const pedido of pedidos) {
+      for (const linea of pedido.lineas ?? []) {
+        if (linea.estado !== "READY" || !linea.listaEn) continue;
+        const id = `plato:${linea.id}:${linea.listaEn}`;
+        actuales.add(id);
+        if (anteriores && !anteriores.has(id) && pedido.estado === "IN_PROGRESS") {
+          nuevos.push({ id, texto: `Mesa ${pedido.mesaNumero ?? "sin identificar"}: ${linea.nombre} listo para llevar` });
+        }
+      }
+    }
+    lineasVistas.current = actuales;
+    if (nuevos.length) {
+      window.setTimeout(() => nuevos.forEach(({ id, texto }) => avisar(id, texto)), 0);
+    }
+  }, [pedidos, avisar]);
+
+  useEffect(() => {
     let activo = true;
     const cancelar = suscribirPedidosRestaurante(
       restauranteId,
@@ -116,11 +143,15 @@ export function AlertasMesero({ restauranteId, mesas, pedidos, solicitudes, actu
         if (!activo) return;
         const aviso = seguimientoListos.current?.observar(pedido);
         if (aviso) avisarPedidoListo(aviso.pedido, aviso.clave);
+        if (pedido.lineasActualizadasEn && cambiosLineas.current.get(pedido.id) !== pedido.lineasActualizadasEn) {
+          cambiosLineas.current.set(pedido.id, pedido.lineasActualizadasEn);
+          router.refresh();
+        }
       },
       (estado) => { if (activo) setEstadoRealtime(estado); },
     );
     return () => { activo = false; cancelar(); };
-  }, [restauranteId, avisarPedidoListo]);
+  }, [restauranteId, avisarPedidoListo, router]);
 
   useEffect(() => {
     if (solicitudes === null) return; // Conservar la última lectura correcta si falla ayuda.

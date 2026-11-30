@@ -291,8 +291,10 @@ export const test = base.extend<{ pedido: EntornoPedido }>({
         staff,
         alLimpiar: (tarea) => tareasLimpieza.push(tarea),
         prepararStock: async () => {
+          // El pedido de prueba necesita pasar por cocina.
           const { data, error } = await admin.from("products").select("id,name,categories!inner(active)")
             .eq("restaurant_id", RESTAURANTE).eq("active", true).eq("available", true).eq("categories.active", true)
+            .eq("requires_preparation", true)
             .order("price").order("id").limit(1).single();
           if (error || !data) throw new Error("No existe un producto activo para la prueba E2E.");
           await stockPrueba.preparar(data.id, 1);

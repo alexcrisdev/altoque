@@ -13,7 +13,13 @@ const cabecerasSeguridad = [
 const nextConfig: NextConfig = {
   cacheComponents: true,
   async headers() {
-    return [{ source: "/:path*", headers: cabecerasSeguridad }];
+    return [
+      { source: "/:path*", headers: cabecerasSeguridad },
+      {
+        source: "/cocina",
+        headers: [{ key: "Permissions-Policy", value: "camera=(), microphone=(self), geolocation=()" }],
+      },
+    ];
   },
   // US-157: rutas viejas del admin → su pestaña nueva.
   async redirects() {
