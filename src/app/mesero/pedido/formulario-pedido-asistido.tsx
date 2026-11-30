@@ -11,6 +11,8 @@ import { formatearPrecio } from "@/features/carta/formato";
 import type { CategoriaConProductos } from "@/features/carta/tipos";
 import { registrarPedidoAsistidoAction } from "@/features/mesero/actions";
 import { cambiarRespuestaAlergia } from "@/features/mesero/alergia-asistida";
+import { Dictado } from "@/features/ia/dictado/dictado";
+import { aplicarLineasDictadas } from "@/features/ia/dictado/carrito";
 import type { ResultadoRegistroPedido } from "@/features/pedidos/actions";
 import { ALERGIA_INICIAL, ALERGENOS, DECLARACION_ALERGIA, validarAlergia, type AlergiaFormulario, type Alergeno } from "@/features/pedidos/alergias";
 import {
@@ -18,6 +20,7 @@ import {
   aItemsPedido,
   calcularTotalCentimos,
   cambiarCantidad,
+  cambiarObservacion,
   quitarDelCarrito,
 } from "@/features/pedidos/carrito-logica";
 import {
@@ -235,6 +238,13 @@ export function FormularioPedidoAsistido({
           Carta
         </h2>
 
+        <Dictado disabled={enviando} aplicar={(lineas) => {
+          const resultado = aplicarLineasDictadas(items, lineas, productos);
+          if (!resultado.ok) return resultado;
+          cambiar(() => setItems(resultado.items));
+          return { ok: true };
+        }} />
+
         {categorias.length === 0 && (
           <MensajeEstado
             tipo="vacio"
@@ -314,6 +324,12 @@ export function FormularioPedidoAsistido({
                   >
                     <span className="break-words font-medium">
                       {producto.name}
+                      <label className="mt-2 grid gap-1 text-sm font-normal">
+                        Observación para {producto.name}
+                        <input value={item.observacion ?? ""} maxLength={LIMITES.observacionMax}
+                          onChange={(event) => { const texto = event.target.value; cambiar(() => setItems((actuales) => cambiarObservacion(actuales, producto.id, texto, true))); }}
+                          className="rounded-lg border border-borde bg-superficie px-3 py-2" />
+                      </label>
                     </span>
 
                     <span className="flex flex-wrap items-center gap-2">

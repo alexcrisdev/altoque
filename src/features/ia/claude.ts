@@ -31,6 +31,8 @@ export type PreguntaIA = {
   formato?: { esquema: Record<string, unknown> };
   /** OPCIONAL (US-156): texto que devuelve el modo simulado para esta HU (por ejemplo, un JSON de prueba). */
   respuestaSimulada?: string;
+  /** Desactiva los reintentos cuando se necesita una sola solicitud. */
+  reintentos?: 0;
   /**
    * OPCIONAL (US-166): una imagen (png, jpg o webp, máx. 4 MB) que va junto al ÚLTIMO mensaje
    * del usuario. No cuenta en MAX_CARACTERES. Tipo y tamaño se validan aquí, en el servidor.
@@ -129,7 +131,7 @@ export async function preguntarAClaude(pregunta: PreguntaIA): Promise<RespuestaI
   const maxTokens = Math.min(Math.max(Math.floor(pregunta.maxTokens ?? MAX_TOKENS_POR_DEFECTO), 1), MAX_TOKENS_TOPE);
 
   try {
-    const cliente = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY, timeout: TIMEOUT_MS, maxRetries: REINTENTOS });
+    const cliente = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY, timeout: TIMEOUT_MS, maxRetries: pregunta.reintentos ?? REINTENTOS });
     // Reglas de Haiku 5.5: sin temperature/top_p/top_k, sin prefill y sin budget_tokens.
     const respuesta = await cliente.messages.create({
       model: MODELO_IA,

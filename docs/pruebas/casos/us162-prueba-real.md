@@ -1,0 +1,11 @@
+# US-162: guía de la única prueba real
+
+Estado: la validación final con Claude real no está aprobada. Los intentos anteriores y sus tokens están registrados en `docs/pruebas/evidencias/us162-validacion.md`. Una nueva prueba real necesita autorización de Alina; esta guía no realiza llamadas por sí sola.
+
+1. En `.env.local`, configura `ANTHROPIC_API_KEY` sin compartir su contenido. Mantén Docker y Supabase local activos. No uses la base compartida.
+2. Detén cualquier servidor anterior. Inicia la aplicación con `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/probar-us162-local.ps1 -Navegador -ClaudeReal -MesaNumero 3 -PuertoNavegador 3011`. La opción `-ClaudeReal` solo habilita IA real en ese proceso y comprueba que exista una clave en `.env.local`. El script comprueba que Supabase sea local. Las demás ejecuciones del script siguen simuladas.
+3. Elige una contraseña ficticia; se configura y verifica solo para el mesero demo local. Entra a `http://localhost:3011/login` como `mesero@demo.altoque.pe` y abre «Pedido asistido».
+4. Dicta «2 ceviches mixtos» si el producto está disponible y revisa el texto. Pulsa **Interpretar pedido una sola vez** y comprueba que el carrito muestre «Ceviche mixto» con cantidad 2. No pulses «Registrar pedido». La solicitud no tiene reintentos automáticos. Si falla, no repitas la llamada; anota el resultado para revisarlo.
+5. Sin volver a interpretar ni recargar, guarda una captura del resultado en escritorio y otra con la ventana de Chrome ajustada a 360 px en `docs/pruebas/evidencias/`. Usa nombres `us162-real-escritorio.png` y `us162-real-360.png`. Asegúrate de que no se vean datos personales ni secretos.
+6. En la terminal del servidor busca la línea técnica con `"funcion":"dictado-pedido"`; registra sus `tokens.entrada` y `tokens.salida` en `docs/pruebas/evidencias/us162-validacion.md`, conservando el resultado anterior. Busca también la línea `"evento":"dictado"`: su resultado distingue respuesta inválida, ausencia de productos válidos, revisión, coincidencia corregida u operación correcta. Si no hay resultado correcto, registra el estado disponible y no inventes cifras. Nunca copies credenciales, texto personal ni el contenido completo de `.env.local`.
+7. Detén el servidor con Ctrl+C. Para volver a IA simulada, reinicia sin `-ClaudeReal`; no es necesario modificar `.env.local`.
