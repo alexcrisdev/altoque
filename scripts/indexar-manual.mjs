@@ -9,7 +9,8 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
 export const CARPETA_MANUAL = "docs/manual";
-const MAX_CARACTERES = 1000;
+// Máximo por sección (título incluido). Si una pasa, el script falla: nunca se corta en silencio.
+export const MAX_CARACTERES = 1000;
 // Lotes chicos: la función embeber se quedaba sin recursos (HTTP 546) con lotes grandes.
 export const POR_LOTE = 2;
 export const ESPERA_REINTENTO_MS = 2000;
@@ -18,8 +19,11 @@ const dormir = (ms) => new Promise((listo) => setTimeout(listo, ms));
 const slug = (texto) => texto.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "")
   .replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
 
-/** Secciones «## Título» de un Markdown: { id: "manual:titulo", titulo, contenido }. */
-export function seccionesDelManual(markdown) {
+/**
+ * Secciones «## Título» de un Markdown: { id: "manual:titulo", titulo, contenido }.
+ * Falla si una sección pasa de MAX_CARACTERES y dice cuál (`archivo` solo sirve para el mensaje).
+ */
+export function seccionesDelManual(markdown, archivo = "el manual") {
   const secciones = [];
   let actual = null;
   for (const linea of markdown.replace(/\r\n?/g, "\n").split("\n")) {
@@ -31,14 +35,21 @@ export function seccionesDelManual(markdown) {
       actual.lineas.push(linea.trim());
     }
   }
-  return secciones
+  const resultado = secciones
     .filter((s) => s.lineas.length > 0)
-    .map((s) => ({ id: s.id, titulo: s.titulo, contenido: `${s.titulo}\n${s.lineas.join("\n")}`.slice(0, MAX_CARACTERES) }));
+    .map((s) => ({ id: s.id, titulo: s.titulo, contenido: `${s.titulo}\n${s.lineas.join("\n")}` }));
+  const largas = resultado.filter((s) => s.contenido.length > MAX_CARACTERES);
+  if (largas.length) {
+    const lista = largas.map((s) => `«${s.titulo}» (${s.contenido.length})`).join(", ");
+    throw new Error(`En ${archivo}, ${largas.length === 1 ? "esta sección pasa" : "estas secciones pasan"} de ${MAX_CARACTERES} `
+      + `caracteres: ${lista}. ${largas.length === 1 ? "Pártela" : "Pártelas"} en secciones «##» más chicas.`);
+  }
+  return resultado;
 }
 
 export function leerManual(carpeta = CARPETA_MANUAL) {
   const archivos = readdirSync(carpeta).filter((a) => a.endsWith(".md")).sort();
-  const secciones = archivos.flatMap((a) => seccionesDelManual(readFileSync(join(carpeta, a), "utf8")));
+  const secciones = archivos.flatMap((a) => seccionesDelManual(readFileSync(join(carpeta, a), "utf8"), a));
   const ids = secciones.map((s) => s.id);
   const repetido = ids.find((id, i) => ids.indexOf(id) !== i);
   if (repetido) throw new Error(`Sección repetida en el manual: ${repetido}`);

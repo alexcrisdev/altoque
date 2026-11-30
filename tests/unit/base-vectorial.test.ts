@@ -53,6 +53,9 @@ describe("elegirFuente", () => {
   it.each([
     "¿Cómo genero el QR de una mesa?", "¿Cómo se usa el Autocompletar?", "¿Cómo cierro una cuenta?",
     "¿Dónde veo los reportes?", "¿Para qué sirve el stock del día?", "¿Qué es el plano 3D?", "Dame los pasos para crear una mesa",
+    // US-155 y US-169: también llegan al manual (y a sus tutoriales) «personalizar el dashboard» e «invitar».
+    "¿Cómo personalizo mi dashboard?", "¿Dónde elijo qué tarjetas ver?", "¿Cómo oculto el mapa de calor?",
+    "¿Cómo invito a mi mesero?", "¿Cómo creo mi restaurante?",
   ])("manual: %s", (p) => expect(elegirFuente(p)).toBe("MANUAL"));
 
   it.each([
