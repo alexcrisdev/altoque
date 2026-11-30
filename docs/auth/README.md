@@ -127,3 +127,5 @@ La clave de servicio solo se usa en el servidor (`crearClienteAdmin`, `server-on
 - Acceso por celular (SMS): necesita un proveedor pagado (Twilio u otro).
 - Verificación en dos pasos (2FA, TOTP) para dueños y admins.
 - Transferir la propiedad (asignar el rol Dueño a otra persona) con confirmación.
+- Agregar a alguien que ya tiene cuenta debería pedirle que acepte la invitación (hoy se agrega directamente al
+  equipo, sin enlace).
