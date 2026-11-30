@@ -1,5 +1,6 @@
 import "server-only";
 
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { crearClienteServidor } from "../../lib/supabase/server";
 import { esPedidoDePrueba, obtenerIdsPedidosDePrueba } from "./pedidos-de-prueba";
 import { rangoLimaAUtc } from "./ventas-logica";
@@ -25,6 +26,8 @@ export async function obtenerTendencias(
   idsDePrueba?: ReadonlySet<string>,
   // US-152: Toqui pide la lista completa para saber los menos vendidos. Por defecto, top 5.
   limiteProductos = 5,
+  // US-155: opcional (el Dashboard de períodos cerrados lo pasa desde su caché). Sin él, la sesión.
+  cliente?: SupabaseClient,
 ): Promise<ResumenTendencias> {
   // Un rango inválido no llega a consultar la base.
   const { desdeUtc, hastaUtcExclusivo } = rangoLimaAUtc(
@@ -37,7 +40,7 @@ export async function obtenerTendencias(
   }
 
   try {
-    const supabase = await crearClienteServidor();
+    const supabase = cliente ?? await crearClienteServidor();
 
     for (let intento = 0; intento < MAXIMO_INTENTOS; intento++) {
       // Cada intento empieza sin datos de la lectura anterior.

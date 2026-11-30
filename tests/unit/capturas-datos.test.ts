@@ -25,6 +25,7 @@ describe("US-102: consultas privadas, reintentos y eliminación", () => {
     await verificarCaptura("captura","NOT_RECEIVED",null,"No figura el ingreso");
     expect(rpc).toHaveBeenCalledExactlyOnceWith("verificar_pago_captura", {
       p_captura_id: "captura", p_resultado: "NOT_RECEIVED", p_monto_recibido: null, p_motivo: "No figura el ingreso",
+      p_numero_operacion: null, // US-166: con «No llegó» no se manda n.º
     });
     expect(crearClienteAdmin).not.toHaveBeenCalled();
   });
@@ -94,5 +95,24 @@ describe("US-102: consultas privadas, reintentos y eliminación", () => {
     q.maybeSingle.mockResolvedValueOnce({ data: null, error: null }).mockResolvedValueOnce({ data: { id: "captura" }, error: null } as never);
     expect(await limpiarArchivosHuerfanos()).toBe(1);
     expect(storage.remove).toHaveBeenCalledExactlyOnceWith([`${restaurante}/huerfana.jpg`]);
+  });
+});
+
+describe("US-166: n.º de operación al verificar una captura", () => {
+  it("al confirmar manda el n.º; si la base dice OPERACION_DUPLICADA, muestra el mensaje claro", async () => {
+    const rpc = vi.fn().mockResolvedValue({ data: "pago", error: null });
+    vi.mocked(crearClienteServidor).mockResolvedValue({ rpc } as never);
+    await verificarCaptura("captura", "COMPLETE", null, null, "12345678");
+    expect(rpc).toHaveBeenCalledWith("verificar_pago_captura", expect.objectContaining({ p_numero_operacion: "12345678" }));
+    vi.mocked(crearClienteServidor).mockResolvedValue({ rpc: vi.fn().mockResolvedValue({ data: null, error: { message: "OPERACION_DUPLICADA" } }) } as never);
+    await expect(verificarCaptura("captura", "COMPLETE", null, null, "12345678"))
+      .rejects.toThrow("Ese n.º de operación ya se usó en otro pago de este restaurante. Revisa la captura");
+  });
+
+  it("con «No llegó» no manda n.º aunque venga", async () => {
+    const rpc = vi.fn().mockResolvedValue({ data: "pago", error: null });
+    vi.mocked(crearClienteServidor).mockResolvedValue({ rpc } as never);
+    await verificarCaptura("captura", "NOT_RECEIVED", null, "No figura el ingreso", "12345678");
+    expect(rpc).toHaveBeenCalledWith("verificar_pago_captura", expect.objectContaining({ p_numero_operacion: null }));
   });
 });

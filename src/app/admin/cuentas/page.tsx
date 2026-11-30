@@ -4,6 +4,8 @@ import { Insignia, MensajeEstado } from "@/components/ui";
 import { requerirPanel } from "@/features/auth/sesion";
 import { formatearPrecio } from "@/features/carta/formato";
 import { listarCuentasAbiertas } from "@/features/pago-cierre/cuentas";
+import { obtenerCuadreDia } from "@/features/cuadre-caja/cuadre";
+import { CuadreDelDia } from "@/features/cuadre-caja/cuadre-dia";
 
 const soles = (centimos: number) => formatearPrecio(centimos / 100);
 
@@ -36,6 +38,15 @@ async function ListaCuentas() {
   );
 }
 
+// US-167: el dueño y el admin ven el mismo «Cuadre del día» que caja (solo lectura + Toqui).
+async function CuadreAdmin() {
+  const { restauranteId } = await requerirPanel("admin");
+  const cuadre = await obtenerCuadreDia(restauranteId).catch(() => null);
+  return cuadre ? <div className="mt-6"><CuadreDelDia inicial={cuadre} /></div> : (
+    <p role="status" className="mt-6 text-sm text-texto-suave">No se pudo calcular el cuadre del día. Intenta de nuevo más tarde.</p>
+  );
+}
+
 export default function CuentasAdminPage() {
   return (
     <main id="contenido-principal" className="mx-auto w-full max-w-3xl px-4 py-6 sm:px-6">
@@ -45,6 +56,9 @@ export default function CuentasAdminPage() {
       </p>
       <Suspense fallback={<p role="status" aria-busy="true" className="mt-6">Cargando cuentas…</p>}>
         <ListaCuentas />
+      </Suspense>
+      <Suspense fallback={<p role="status" aria-busy="true" className="mt-6">Calculando el cuadre del día…</p>}>
+        <CuadreAdmin />
       </Suspense>
     </main>
   );

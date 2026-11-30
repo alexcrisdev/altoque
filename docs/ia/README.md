@@ -135,6 +135,11 @@ la posición en el navegador, globo de saludo, chat con preguntas sugeridas, `ar
 Escape para cerrar, «reducir movimiento» y celular de 360 px (se asoma desde el borde).
 Usa una `clavePosicion` distinta por rol. Solo manda a la IA los últimos 10 mensajes.
 
+Opcional (US-152): `plegable={{ clave: "altoque:toqui-plegado:<rol>" }}` pliega las guías de arriba
+(«📋 Guías») y las preguntas sugeridas («💡 Preguntas sugeridas»). Están desplegadas hasta la primera
+pregunta y luego plegadas; tocar una pregunta sugerida la envía y pliega su fila; la elección de la
+persona se recuerda en el navegador. Hoy solo lo usa el admin; sin la opción, Toqui se ve como siempre.
+
 ## 4. Reglas de la IA en AlToque
 
 1. **La IA propone y la persona confirma.** Nada se guarda ni se cobra solo porque lo dijo
@@ -291,6 +296,28 @@ Accesibilidad incluida: Escape sale, el foco va al globo en cada paso, el texto 
 (`aria-live`), sin animaciones ni confeti con «reducir movimiento» y, a 360 px, el globo no tapa el
 elemento resaltado. Lo visto se guarda en `localStorage` con try/catch: si falla, todo sigue funcionando.
 
+## 8b. Resumen de IA del Dashboard (US-155)
+
+- **La base calcula, Claude explica.** `obtenerDashboard` (`src/features/dashboard/dashboard.ts`) saca todos
+  los números del período con las mismas consultas del panel en vivo y de Reportes. `datosParaResumen`
+  (`src/features/ia/resumen-dashboard/logica.ts`) los deja en un JSON chico: montos, conteos y nombres de
+  platos, sin clientes ni personal. Lo que falta no se manda, así Claude no lo menciona.
+- **Instrucciones fijas** en `instrucciones.ts` (en caché de Anthropic); los números van en el mensaje.
+  Esfuerzo `low`, **sin razonamiento interno** (`pensar: false` → `thinking: { type: "disabled" }`) y
+  `maxTokens` 400 (el texto pide máx. 80 palabras), función `resumen-dashboard` (cuenta para el límite de uso).
+- **Respuesta cortada:** si Claude llega al tope (`stop_reason: "max_tokens"`), `preguntarAClaude` registra
+  `"cortado"` con los tokens y devuelve «no disponible»: nunca se muestra ni se guarda media frase (vale para
+  todas las HU).
+- **Se guarda en el servidor** con `unstable_cache` (sin migración). La clave es solo restaurante + período
+  (los números van en el cierre de la función): en «Hoy» Claude se llama como mucho una vez cada 30 minutos
+  aunque la pantalla se refresque cada 20 s; un período cerrado (7 días, 30 días, fechas pasadas) se guarda
+  una vez. En Vercel esa caché se comparte entre instancias y sobrevive a los deploys.
+- **«Actualizar resumen»** borra solo esa entrada (`updateTag` con la etiqueta
+  `resumen-dashboard:<restaurante>:<período>`).
+- **Sin ventas no se llama a Claude.** Si Claude falla o está en su límite, el Dashboard se ve igual
+  («Resumen no disponible por ahora») y se espera un minuto antes de reintentar.
+- Con `IA_SIMULADA=1` devuelve un texto fijo («Resumen simulado…»).
+
 ## 9. Pruebas
 
 - `tests/unit/ia-base.test.ts`: respuesta correcta, errores de la API, timeout, límite,
@@ -299,3 +326,90 @@ elemento resaltado. Lo visto se guarda en `localStorage` con try/catch: si falla
   componente no llame a Claude.
 - En tus pruebas, simula el SDK como en `ia-base.test.ts` o usa el modo simulado. Nunca
   pongas una clave real en una prueba.
+
+## 10. Verificador de captura de Yape (US-166)
+
+Al cobrar con Yape en caja, la persona sube la captura del cliente (JPG, PNG o WebP de hasta 4 MB),
+la **recorta** (solo monto, destinatario, fecha y n.º de operación; sin nombre ni celular del
+cliente) y Claude **lee** esos datos. La comparación es **sin IA** y la persona siempre confirma con
+su botón de siempre («Registrar Yape»: el pago queda «Por verificar»). La imagen no se guarda en la
+base ni en storage y no aparece en ningún log (`console`, errores ni `ai_usage`).
+
+| Qué | Dónde |
+|---|---|
+| Imagen opcional en la puerta común | `preguntarAClaude({ ..., imagen: { tipo, base64 } })`: png, jpg o webp de hasta 4 MB (`TIPOS_IMAGEN`, `MAX_BYTES_IMAGEN` e `imagenValida` en `reglas.ts`). Bloque `image` con `source: { type: "base64", media_type, data }` antes del texto del último mensaje, como indica la guía oficial de visión (la API acepta hasta 10 MB en base64 y 8000×8000 px). No cuenta en `MAX_CARACTERES`; el servidor revisa tipo, tamaño y que el contenido sea de ese tipo. Sin `imagen`, nada cambia. |
+| Componente reutilizable | `import { VerificadorYape } from "@/features/ia/verificar-yape"` con `objetivo={{ modo: "COBRO", cuenta }}` (caja), `{{ modo: "PAGO", pagoId }}` (Yape «Por verificar», OWNER o ADMIN) o `{{ modo: "CAPTURA", capturaId }}` (captura que subió el cliente, CASHIER, OWNER o ADMIN) y `botonConfirmar` |
+| Captura del cliente (US-102) | «🔍 Verificar con IA» en cada captura pendiente de caja y en Cuentas del admin. `cargarCapturaClienteAction` valida rol, restaurante de la sesión, PENDING, sin eliminar y menos de 24 h (`estadoCapturaCliente`), la descarga del bucket privado en el servidor y la manda en base64 al recortador (una URL firmada de otro dominio bloquearía el canvas). El recorte sigue siendo obligatorio: **la imagen completa nunca va a la IA**. El monto esperado es `expected_amount` de la base; «Posible duplicado» también si US-102 marcó la imagen como repetida. Se confirma con «Llegó completo» / «No llegó», como siempre (en caja). |
+| Esquema, instrucciones y comparación (sin IA) | `src/features/ia/verificar-yape/reglas.ts` → `leerRespuesta`, `coincideDestinatario`, `compararCaptura` |
+| Acción de servidor (rol y restaurante de la sesión; cuenta o pago de ese restaurante) | `src/features/ia/verificar-yape/actions.ts` → `verificarCapturaYapeAction` |
+| Saldo, Yape pendiente, n.º repetido (`payments.reference`) y titular (`restaurants.wallet_holder_name`) | `src/features/ia/verificar-yape/datos.ts` (consultas fijas) |
+| Recorte con canvas y pointer events (dedo, mouse y flechas) | `recortar-captura.tsx` + `recorte-logica.ts` |
+| Pruebas | `tests/unit/verificar-yape-*.test.ts`, `tests/e2e/verificar-yape.spec.ts` |
+
+Salida estructurada: `{ monto, numeroOperacion, destinatario, fecha, legible }`. Resultado en pantalla:
+
+- 🟢 **Coincide**: monto igual al esperado (saldo de la cuenta o monto del Yape registrado), fecha
+  de hoy (hora de Lima), destinatario igual al titular guardado y n.º de operación nuevo.
+- 🔴 **No coincide: <motivo>**: «el monto no coincide (captura S/ 25.00, cuenta S/ 30.00)», «la fecha
+  no es de hoy (captura 28/11/2026)», «el destinatario no coincide (…)» o «no se ve el monto».
+- 🟠 **Posible duplicado**: el n.º de operación ya está en otro pago Yape del restaurante (los
+  rechazados no cuentan). Gana sobre «No coincide» y suma los demás motivos.
+- **No se pudo leer** (aviso aparte, no es un estado): captura ilegible o IA caída (sin clave real,
+  límite o error). Los campos quedan vacíos para escribirlos a mano, como antes.
+
+El destinatario se compara sin tildes ni mayúsculas y acepta nombres cortados («Juan P.» = «Juan
+Pérez López»). Si el restaurante no tiene titular guardado, se muestra «Destinatario en la captura:
+…, verifica que sea el Yape del negocio» y no cambia el estado.
+
+Reglas: esfuerzo `"low"`, `pensar: false` (sin razonamiento interno: todo el tope queda para el JSON), `maxTokens: 400`, código de uso `verificar-yape`. Lo que dice Claude se
+valida campo por campo; un n.º de operación que parece celular o correo se descarta y al destinatario
+se le quitan números. En modo simulado la «lectura» es perfecta (monto esperado, hoy, el titular y un
+n.º de 8 dígitos que sale de la imagen): así el E2E prueba «Coincide» y, verificando otra vez la misma
+captura ya registrada, «Posible duplicado».
+
+**N.º de operación único por restaurante (migración `20261129120000_us166_numero_operacion_yape.sql`).**
+En la captura del cliente, el campo «N.º de operación» viene prellenado con lo que leyó la IA y la caja
+lo puede corregir; se manda al confirmar («Llegó completo» o monto parcial), no con «No llegó».
+`verificar_pago_captura` recibe `p_numero_operacion` (solo dígitos, 6 a 12) y lo guarda en
+`payments.reference`. Un trigger en `payments` rechaza con `OPERACION_DUPLICADA` un Yape cuyo n.º
+(sin espacios ni guiones) ya está en otro Yape del restaurante que no esté rechazado; vale para el Yape
+a mano y para la captura. Mensaje: «Ese n.º de operación ya se usó en otro pago de este restaurante.
+Revisa la captura». **La aplica Alexander (dry-run y db push) antes del merge.**
+
+El recorte se envía como webp (o jpeg) de hasta 900 KB y 1600 px por lado, por debajo del límite
+de 1 MB de las acciones de servidor: no hizo falta cambiar `next.config.ts`.
+
+## 11. Cuadre de caja con Toqui (US-167)
+
+En `/caja`, debajo de «Cuentas por cobrar o cerrar», la sección **«Cuadre del día»** muestra lo que
+calcula la **base** (nunca la IA), en hora de Lima y solo con pagos confirmados:
+
+- **Efectivo del día**: pagos en efectivo confirmados hoy (lo cobrado: recibido − vuelto).
+- **Fondo inicial (sencillo)**: opcional; con lo que abrió la caja. Vacío = 0. No se guarda.
+- **Esperado en el cajón** = fondo inicial + efectivo del día.
+- **Efectivo contado**: lo que la caja cuenta y escribe (no se guarda). Contado y fondo se validan en
+  el servidor (número ≥ 0, máx. 2 decimales) y dan la **diferencia** = contado − (fondo + efectivo del
+  día): ✓ cuadra (verde), ✕ falta dinero (rojo) o ! sobra dinero (naranja), con el monto. Sin
+  efectivo contado no hay diferencia.
+- **Yape y tarjeta** confirmados hoy, y **qué revisar**: cuentas con saldo, Yapes por verificar,
+  cerradas hoy con excepción, pagos rechazados hoy y devoluciones hechas hoy (no se sabe si fueron
+  en efectivo: por eso no se restan del esperado).
+
+**«Explicar con Toqui»**: Claude explica esos números y sugiere qué revisar («Revisa la cuenta de la
+Mesa 3»). Solo recibe totales y referencias de cuentas («Mesa 3», «Para llevar N.º 5 · 29/11»), sin
+nombres, correos ni teléfonos. Después de la respuesta, `cifrasInventadas` revisa que **cada número**
+del texto esté en los datos enviados; si no, se muestra un mensaje genérico. Si la IA falla, el
+cuadre se ve igual y solo no aparece la explicación.
+
+| Qué | Dónde |
+|---|---|
+| Cálculo (función pura) | `src/features/cuadre-caja/cuadre-logica.ts` → `armarCuadre`, `leerEfectivoContado`, `calcularDiferencia` |
+| Consultas fijas (solo lectura) | `src/features/cuadre-caja/cuadre.ts` → `obtenerCuadreDia` |
+| Datos para Toqui y chequeo de cifras | `src/features/cuadre-caja/toqui-logica.ts` → `datosParaToqui`, `cifrasInventadas` |
+| Acciones (CASHIER, ADMIN y OWNER; restaurante de la sesión) | `src/features/cuadre-caja/actions.ts` |
+| Componente reutilizable | `src/features/cuadre-caja/cuadre-dia.tsx` → `CuadreDelDia` |
+| Pruebas | `tests/unit/cuadre-caja-*.test.ts`, `tests/e2e/cuadre-caja.spec.ts` |
+
+Reglas: esfuerzo `"low"`, `pensar: false` (sin razonamiento interno), `maxTokens: 400`, código de uso
+`cuadre-caja`. A Toqui también van `fondoInicial`, `efectivoDelDia` y `efectivoEsperadoEnCajon`, así el
+chequeo de cifras los acepta. Sin migración.

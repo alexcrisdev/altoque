@@ -9,8 +9,9 @@ const roles: [RolDemo, string, string][] = [
   ["mesero", "/mesero", "Panel mesero"],
   ["cocina", "/cocina", "Cocina"],
   ["caja", "/caja", "Caja"],
-  ["admin", "/admin", "Panel administrador"],
-  ["dueno", "/admin", "Panel administrador"],
+  // US-155: el panel del admin se llama «Dashboard».
+  ["admin", "/admin", "Dashboard"],
+  ["dueno", "/admin", "Dashboard"],
 ];
 for (const [rol, ruta, titulo] of roles) {
   test(`${rol} accede a su pantalla`, async ({ page }) => {
