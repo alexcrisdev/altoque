@@ -18,7 +18,9 @@ test("US-167: la caja ve el cuadre a 360 px, calcula la diferencia con color y T
   const cuadre = page.getByRole("region", { name: "Cuadre del día", exact: true });
   await expect(cuadre).toBeVisible();
   await expect(cuadre.getByText(/solo pagos confirmados hoy \(hora de Lima\)/)).toBeVisible();
-  const esperado = aSoles(await cuadre.getByText("Efectivo esperado", { exact: true }).locator("..").locator("dd").innerText());
+  const delDia = aSoles(await cuadre.getByText("Efectivo del día", { exact: true }).locator("..").locator("dd").innerText());
+  const FONDO = 100; // la caja abrió con S/ 100 de sencillo
+  const esperado = delDia + FONDO;
 
   await test.step("sin efectivo contado: totales y Toqui, pero sin diferencia", async () => {
     await expect(cuadre.getByTestId("diferencia-cuadre")).toHaveCount(0);
@@ -29,12 +31,14 @@ test("US-167: la caja ve el cuadre a 360 px, calcula la diferencia con color y T
   });
 
   const contado = cuadre.getByLabel("Efectivo contado en caja (S/)");
+  await cuadre.getByLabel("Fondo inicial (sencillo) (S/)").fill(FONDO.toFixed(2));
   const calcular = cuadre.getByRole("button", { name: "Calcular diferencia", exact: true });
 
-  await test.step("igual al esperado → Cuadra (verde)", async () => {
+  await test.step("fondo + efectivo del día → Cuadra (verde)", async () => {
     await contado.fill(esperado.toFixed(2));
     await calcular.click();
     await expect(cuadre.getByTestId("diferencia-cuadre")).toHaveAttribute("data-estado", "CUADRA");
+    await expect(cuadre.getByTestId("esperado-cajon")).toContainText(`S/ ${esperado.toFixed(2)}`);
   });
 
   await test.step("S/ 1.00 más → Sobra dinero (naranja) con el monto", async () => {
@@ -44,7 +48,7 @@ test("US-167: la caja ve el cuadre a 360 px, calcula la diferencia con color y T
     await expect(cuadre.getByTestId("diferencia-cuadre")).toContainText("Sobra dinero: S/ 1.00");
   });
 
-  if (esperado >= 1) {
+  {
     await test.step("S/ 1.00 menos → Falta dinero (rojo)", async () => {
       await contado.fill((esperado - 1).toFixed(2));
       await calcular.click();
@@ -65,7 +69,7 @@ test("US-167: el admin ve el mismo cuadre en Cuentas y pagos (solo lectura) y To
   await page.goto("/admin/cuentas");
   const cuadre = page.getByRole("region", { name: "Cuadre del día", exact: true });
   await expect(cuadre).toBeVisible();
-  await expect(cuadre.getByText("Efectivo esperado", { exact: true })).toBeVisible();
+  await expect(cuadre.getByText("Efectivo del día", { exact: true })).toBeVisible();
   await cuadre.getByRole("button", { name: "Explicar con Toqui", exact: true }).click();
   await expect(cuadre.getByTestId("explicacion-toqui")).toHaveAttribute("data-verificada", "true");
 });

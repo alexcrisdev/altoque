@@ -374,10 +374,13 @@ de 1 MB de las acciones de servidor: no hizo falta cambiar `next.config.ts`.
 En `/caja`, debajo de «Cuentas por cobrar o cerrar», la sección **«Cuadre del día»** muestra lo que
 calcula la **base** (nunca la IA), en hora de Lima y solo con pagos confirmados:
 
-- **Efectivo esperado**: pagos en efectivo confirmados hoy (lo cobrado: recibido − vuelto).
-- **Efectivo contado**: lo que la caja cuenta y escribe (no se guarda). Se valida en el servidor
-  (número ≥ 0, máx. 2 decimales) y da la **diferencia**: ✓ cuadra (verde), ✕ falta dinero (rojo) o
-  ! sobra dinero (naranja), con el monto. Sin efectivo contado no hay diferencia.
+- **Efectivo del día**: pagos en efectivo confirmados hoy (lo cobrado: recibido − vuelto).
+- **Fondo inicial (sencillo)**: opcional; con lo que abrió la caja. Vacío = 0. No se guarda.
+- **Esperado en el cajón** = fondo inicial + efectivo del día.
+- **Efectivo contado**: lo que la caja cuenta y escribe (no se guarda). Contado y fondo se validan en
+  el servidor (número ≥ 0, máx. 2 decimales) y dan la **diferencia** = contado − (fondo + efectivo del
+  día): ✓ cuadra (verde), ✕ falta dinero (rojo) o ! sobra dinero (naranja), con el monto. Sin
+  efectivo contado no hay diferencia.
 - **Yape y tarjeta** confirmados hoy, y **qué revisar**: cuentas con saldo, Yapes por verificar,
   cerradas hoy con excepción, pagos rechazados hoy y devoluciones hechas hoy (no se sabe si fueron
   en efectivo: por eso no se restan del esperado).
@@ -397,4 +400,6 @@ cuadre se ve igual y solo no aparece la explicación.
 | Componente reutilizable | `src/features/cuadre-caja/cuadre-dia.tsx` → `CuadreDelDia` |
 | Pruebas | `tests/unit/cuadre-caja-*.test.ts`, `tests/e2e/cuadre-caja.spec.ts` |
 
-Reglas: esfuerzo `"low"`, `maxTokens: 400`, código de uso `cuadre-caja`. Sin migración.
+Reglas: esfuerzo `"low"`, `pensar: false` (sin razonamiento interno), `maxTokens: 400`, código de uso
+`cuadre-caja`. A Toqui también van `fondoInicial`, `efectivoDelDia` y `efectivoEsperadoEnCajon`, así el
+chequeo de cifras los acepta. Sin migración.

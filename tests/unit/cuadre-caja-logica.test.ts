@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
-  MENSAJE_CONTADO, armarCuadre, calcularDiferencia, diaLima, etiquetaCuenta, leerEfectivoContado, type DatosCuadre, type PagoDelDia,
+  MENSAJE_CONTADO, MENSAJE_FONDO, armarCuadre, calcularDiferencia, diaLima, esperadoEnCajon, etiquetaCuenta, leerEfectivoContado,
+  leerFondoInicial, type DatosCuadre, type PagoDelDia,
 } from "../../src/features/cuadre-caja/cuadre-logica";
 
 // US-167: cuadre de caja del día (sin IA).
@@ -96,5 +97,30 @@ describe("efectivo contado y diferencia", () => {
     expect(calcularDiferencia(5000, 4250)).toEqual({ estado: "FALTA", montoCentimos: 750 });
     expect(calcularDiferencia(5000, 5100)).toEqual({ estado: "SOBRA", montoCentimos: 100 });
     expect(calcularDiferencia(5000, null)).toBeNull();
+  });
+});
+
+describe("fondo inicial (sencillo con el que abre la caja)", () => {
+  it("vacío vale 0; se valida igual que el contado, con su propio mensaje", () => {
+    expect(leerFondoInicial("")).toEqual({ ok: true, centimos: 0 });
+    expect(leerFondoInicial(null)).toEqual({ ok: true, centimos: 0 });
+    expect(leerFondoInicial("100")).toEqual({ ok: true, centimos: 10000 });
+    expect(leerFondoInicial("50,5")).toEqual({ ok: true, centimos: 5050 });
+    for (const malo of ["-1", "1.234", "cien", "100000.01"]) expect(leerFondoInicial(malo)).toEqual({ ok: false, mensaje: MENSAJE_FONDO });
+  });
+
+  it("esperado en el cajón = fondo + efectivo del día", () => {
+    expect(esperadoEnCajon(50000, 0)).toBe(50000);
+    expect(esperadoEnCajon(50000, 10000)).toBe(60000);
+  });
+
+  it("sin fondo: abrir con S/ 100 y vender S/ 500 da «sobra S/ 100» (por eso existe el fondo)", () => {
+    expect(calcularDiferencia(esperadoEnCajon(50000, 0), 60000)).toEqual({ estado: "SOBRA", montoCentimos: 10000 });
+  });
+
+  it("con fondo: cuadra, falta o sobra contra fondo + efectivo del día", () => {
+    expect(calcularDiferencia(esperadoEnCajon(50000, 10000), 60000)).toEqual({ estado: "CUADRA", montoCentimos: 0 });
+    expect(calcularDiferencia(esperadoEnCajon(50000, 10000), 59250)).toEqual({ estado: "FALTA", montoCentimos: 750 });
+    expect(calcularDiferencia(esperadoEnCajon(50000, 10000), 60100)).toEqual({ estado: "SOBRA", montoCentimos: 100 });
   });
 });

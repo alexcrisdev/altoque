@@ -9,7 +9,7 @@ vi.mock("../../src/features/cuadre-caja/cuadre", () => ({ obtenerCuadreDia }));
 vi.mock("../../src/features/ia/claude", () => ({ preguntarAClaude: vi.fn() }));
 
 import { calcularCuadreAction } from "../../src/features/cuadre-caja/actions";
-import { MENSAJE_CONTADO } from "../../src/features/cuadre-caja/cuadre-logica";
+import { MENSAJE_CONTADO, MENSAJE_FONDO } from "../../src/features/cuadre-caja/cuadre-logica";
 
 const RESTAURANTE = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
 const sesionCon = (rol: string) => ({ usuario: { id: "u1" }, membresias: [{ restaurantId: RESTAURANTE, branchId: null, rol }] });
@@ -24,7 +24,7 @@ afterEach(() => { obtenerSesion.mockReset(); obtenerCuadreDia.mockReset(); });
 describe("calcularCuadreAction: roles", () => {
   it.each([["CASHIER"], ["ADMIN"], ["OWNER"]])("%s ve el cuadre de SU restaurante", async (rol) => {
     obtenerSesion.mockResolvedValue(sesionCon(rol));
-    expect(await calcularCuadreAction("")).toEqual({ ok: true, cuadre: CUADRE, diferencia: null });
+    expect(await calcularCuadreAction("")).toEqual({ ok: true, cuadre: CUADRE, fondoCentimos: 0, esperadoCajonCentimos: 5000, diferencia: null });
     expect(obtenerCuadreDia).toHaveBeenCalledWith(RESTAURANTE);
   });
 
@@ -55,5 +55,24 @@ describe("calcularCuadreAction: efectivo contado validado en el servidor", () =>
   it("si la base falla, un mensaje claro (sin detalles internos)", async () => {
     obtenerCuadreDia.mockRejectedValue(new Error("detalle interno"));
     expect(await calcularCuadreAction("10")).toEqual({ ok: false, mensaje: "No se pudo calcular el cuadre del día. Intenta de nuevo." });
+  });
+});
+
+describe("calcularCuadreAction: fondo inicial", () => {
+  it("sin fondo: el esperado en el cajón es solo el efectivo del día", async () => {
+    expect(await calcularCuadreAction("50", "")).toMatchObject({ ok: true, fondoCentimos: 0, esperadoCajonCentimos: 5000, diferencia: { estado: "CUADRA" } });
+  });
+
+  it.each([
+    ["150", "CUADRA", 0], ["149", "FALTA", 100], ["152.50", "SOBRA", 250],
+  ])("fondo S/ 100 + efectivo S/ 50, contado «%s» → %s %i", async (contado, estado, montoCentimos) => {
+    expect(await calcularCuadreAction(contado, "100")).toMatchObject({
+      ok: true, fondoCentimos: 10000, esperadoCajonCentimos: 15000, diferencia: { estado, montoCentimos },
+    });
+  });
+
+  it.each([["-10"], ["10.999"], ["mucho"], [{ fondo: 1 }]])("fondo %j inválido → error sin consultar la base", async (fondo) => {
+    expect(await calcularCuadreAction("50", fondo)).toEqual({ ok: false, mensaje: MENSAJE_FONDO });
+    expect(obtenerCuadreDia).not.toHaveBeenCalled();
   });
 });

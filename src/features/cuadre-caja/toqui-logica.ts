@@ -1,6 +1,6 @@
 // US-167: lo que Toqui recibe y el chequeo de «no inventa cifras» (lógica pura, sin IA).
 import { quitarDatosPersonales } from "../ia/reglas";
-import { soles, type CuadreDia, type Diferencia, type TipoReferencia } from "./cuadre-logica";
+import { esperadoEnCajon, soles, type CuadreDia, type Diferencia, type TipoReferencia } from "./cuadre-logica";
 
 export const FUNCION_USO = "cuadre-caja";
 export const MAX_TOKENS = 400;
@@ -11,6 +11,7 @@ export const INSTRUCCIONES = `Eres Toqui, asistente de la caja de un restaurante
 Explica en español simple, en 5 frases como máximo, el cuadre de caja del día que te paso.
 Reglas:
 - Usa SOLO los números de los datos y escríbelos igual que vienen (ej. "S/ 12.00"). No sumes, no restes ni calcules cifras nuevas.
+- El efectivo esperado en el cajón ya incluye el fondo inicial (sencillo con el que abrió la caja) más el efectivo del día.
 - Si hay diferencia de efectivo, di si falta o sobra y cuánto, y sugiere qué revisar primero.
 - Nombra las cuentas solo por su referencia (ej. "Mesa 3", "Para llevar N.º 5 · 29/11") y di qué revisar en cada una (ej. "Revisa la cuenta de la Mesa 3").
 - Si no hay efectivo contado, explica solo lo que hay que revisar.
@@ -26,11 +27,13 @@ const MOTIVO: Record<TipoReferencia, string> = {
 };
 
 /** Solo totales y referencias de cuentas, ya calculados por la base. Sin datos personales. */
-export function datosParaToqui(cuadre: CuadreDia, contadoCentimos: number | null, diferencia: Diferencia | null) {
+export function datosParaToqui(cuadre: CuadreDia, contadoCentimos: number | null, diferencia: Diferencia | null, fondoCentimos = 0) {
   const [anio, mes, dia] = cuadre.dia.split("-");
   return {
     fecha: `${dia}/${mes}/${anio}`,
-    efectivoEsperado: soles(cuadre.efectivoCentimos),
+    fondoInicial: soles(fondoCentimos),
+    efectivoDelDia: soles(cuadre.efectivoCentimos),
+    efectivoEsperadoEnCajon: soles(esperadoEnCajon(cuadre.efectivoCentimos, fondoCentimos)),
     efectivoContado: contadoCentimos === null ? null : soles(contadoCentimos),
     diferenciaEfectivo: diferencia === null ? null : {
       resultado: diferencia.estado === "CUADRA" ? "cuadra" : diferencia.estado === "FALTA" ? "falta dinero" : "sobra dinero",
@@ -90,5 +93,6 @@ export function respuestaSimulada(datos: ReturnType<typeof datosParaToqui>): str
     ? ` Resultado del efectivo: ${datos.diferenciaEfectivo.resultado} (${datos.diferenciaEfectivo.monto}).`
     : "";
   const revisar = primera ? ` Revisa la cuenta de ${primera.cuenta}: ${primera.motivo}.` : " No hay cuentas por revisar.";
-  return `Respuesta simulada de Toqui: el efectivo esperado hoy es ${datos.efectivoEsperado}.${diferencia}${revisar}`;
+  return `Respuesta simulada de Toqui: el efectivo esperado en el cajón es ${datos.efectivoEsperadoEnCajon} `
+    + `(fondo ${datos.fondoInicial} + efectivo del día ${datos.efectivoDelDia}).${diferencia}${revisar}`;
 }

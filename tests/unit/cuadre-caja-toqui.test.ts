@@ -69,10 +69,18 @@ describe("cifrasInventadas", () => {
 describe("datos para Toqui (sin datos personales)", () => {
   it("solo totales y referencias de cuentas, ya en soles", () => {
     expect(DATOS).toMatchObject({
-      fecha: "29/11/2026", efectivoEsperado: "S/ 350.00", efectivoContado: "S/ 342.50",
+      fecha: "29/11/2026", fondoInicial: "S/ 0.00", efectivoDelDia: "S/ 350.00", efectivoEsperadoEnCajon: "S/ 350.00",
+      efectivoContado: "S/ 342.50",
       diferenciaEfectivo: { resultado: "falta dinero", monto: "S/ 7.50" }, cuentasPorRevisar: 2,
     });
     expect(DATOS.porRevisar[0]).toEqual({ cuenta: "Mesa 3", motivo: "saldo pendiente por cobrar", monto: "S/ 15.00" });
+  });
+
+  it("con fondo inicial: va en los datos y el chequeo de cifras acepta el fondo y el esperado en el cajón", () => {
+    const d = datosParaToqui(CUADRE, 44250, { estado: "FALTA", montoCentimos: 750 }, 10000);
+    expect(d).toMatchObject({ fondoInicial: "S/ 100.00", efectivoDelDia: "S/ 350.00", efectivoEsperadoEnCajon: "S/ 450.00" });
+    expect(cifrasInventadas("Con el fondo de S/ 100.00 se esperaban S/ 450.00 y se contaron S/ 442.50: faltan S/ 7.50.", d)).toEqual([]);
+    expect(cifrasInventadas("Se esperaban S/ 460.00.", d)).toEqual(["460.00"]);
   });
 
   it("sin efectivo contado no hay diferencia, pero sí qué revisar", () => {

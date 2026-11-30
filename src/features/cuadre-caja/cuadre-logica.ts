@@ -89,21 +89,31 @@ export function armarCuadre(d: DatosCuadre): CuadreDia {
 
 export type EfectivoContado = { ok: true; centimos: number | null } | { ok: false; mensaje: string };
 export const MENSAJE_CONTADO = "Escribe el efectivo contado en soles: un número de 0 o más, con hasta 2 decimales.";
+export const MENSAJE_FONDO = "Escribe el fondo inicial (sencillo) en soles: un número de 0 o más, con hasta 2 decimales.";
 
-/** "", null o undefined → sin contar todavía. "45", "45.5", "45,50", "0" → céntimos. Lo demás → error. */
-export function leerEfectivoContado(valor: unknown): EfectivoContado {
+/** "", null o undefined → vacío. "45", "45.5", "45,50", "0" → céntimos. Lo demás → error con `mensaje`. */
+export function leerEfectivoContado(valor: unknown, mensaje = MENSAJE_CONTADO): EfectivoContado {
   if (valor === null || valor === undefined) return { ok: true, centimos: null };
-  if (typeof valor !== "string") return { ok: false, mensaje: MENSAJE_CONTADO };
+  if (typeof valor !== "string") return { ok: false, mensaje };
   const texto = valor.trim().replace(",", ".");
   if (texto === "") return { ok: true, centimos: null };
-  if (!/^\d{1,6}(\.\d{1,2})?$/.test(texto)) return { ok: false, mensaje: MENSAJE_CONTADO };
+  if (!/^\d{1,6}(\.\d{1,2})?$/.test(texto)) return { ok: false, mensaje };
   const centimos = Math.round(Number(texto) * 100);
-  return centimos > MAXIMO_CONTADO_CENTIMOS ? { ok: false, mensaje: MENSAJE_CONTADO } : { ok: true, centimos };
+  return centimos > MAXIMO_CONTADO_CENTIMOS ? { ok: false, mensaje } : { ok: true, centimos };
 }
+
+/** Fondo inicial (sencillo con el que abre la caja): mismas reglas que el contado; vacío = 0. */
+export function leerFondoInicial(valor: unknown): { ok: true; centimos: number } | { ok: false; mensaje: string } {
+  const fondo = leerEfectivoContado(valor, MENSAJE_FONDO);
+  return fondo.ok ? { ok: true, centimos: fondo.centimos ?? 0 } : fondo;
+}
+
+/** Lo que debería haber en el cajón: fondo inicial + efectivo confirmado del día. */
+export const esperadoEnCajon = (efectivoDiaCentimos: number, fondoCentimos: number) => efectivoDiaCentimos + fondoCentimos;
 
 export type Diferencia = { estado: "CUADRA" | "FALTA" | "SOBRA"; montoCentimos: number };
 
-/** Contado − esperado. null si la caja todavía no escribe el efectivo contado. */
+/** Contado − esperado en el cajón (fondo + efectivo del día). null si todavía no escriben el contado. */
 export function calcularDiferencia(esperadoCentimos: number, contadoCentimos: number | null): Diferencia | null {
   if (contadoCentimos === null) return null;
   const dif = contadoCentimos - esperadoCentimos;

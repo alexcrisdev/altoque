@@ -3,7 +3,9 @@
 import { preguntarAClaude } from "../ia/claude";
 import { accesoCuadre } from "./acceso";
 import { obtenerCuadreDia } from "./cuadre";
-import { calcularDiferencia, leerEfectivoContado, type CuadreDia, type Diferencia } from "./cuadre-logica";
+import {
+  calcularDiferencia, esperadoEnCajon, leerEfectivoContado, leerFondoInicial, type CuadreDia, type Diferencia,
+} from "./cuadre-logica";
 import {
   FUNCION_USO, INSTRUCCIONES, MAX_TOKENS, MENSAJE_CIFRAS, cifrasInventadas, datosParaToqui, mensajeParaToqui, respuestaSimulada,
 } from "./toqui-logica";
@@ -12,20 +14,33 @@ import {
 // manda el efectivo contado (texto), que se valida aquí.
 
 export type RespuestaCuadre =
-  | { ok: true; cuadre: CuadreDia; diferencia: Diferencia | null }
+  | { ok: true; cuadre: CuadreDia; fondoCentimos: number; esperadoCajonCentimos: number; diferencia: Diferencia | null }
   | { ok: false; mensaje: string };
 
 const MENSAJE_SIN_PERMISO = "No tienes permiso para ver el cuadre de caja.";
 const MENSAJE_ERROR = "No se pudo calcular el cuadre del día. Intenta de nuevo.";
 
-export async function calcularCuadreAction(contado: unknown): Promise<RespuestaCuadre> {
+/** Efectivo contado y fondo inicial, validados en el servidor (el fondo vacío vale 0). */
+function leerMontos(contado: unknown, fondo: unknown) {
+  const efectivo = leerEfectivoContado(contado);
+  if (!efectivo.ok) return efectivo;
+  const inicial = leerFondoInicial(fondo);
+  if (!inicial.ok) return inicial;
+  return { ok: true as const, contado: efectivo.centimos, fondo: inicial.centimos };
+}
+
+export async function calcularCuadreAction(contado: unknown, fondo: unknown = null): Promise<RespuestaCuadre> {
   const acceso = await accesoCuadre();
   if (!acceso) return { ok: false, mensaje: MENSAJE_SIN_PERMISO };
-  const efectivo = leerEfectivoContado(contado);
-  if (!efectivo.ok) return { ok: false, mensaje: efectivo.mensaje };
+  const montos = leerMontos(contado, fondo);
+  if (!montos.ok) return { ok: false, mensaje: montos.mensaje };
   try {
     const cuadre = await obtenerCuadreDia(acceso.restauranteId);
-    return { ok: true, cuadre, diferencia: calcularDiferencia(cuadre.efectivoCentimos, efectivo.centimos) };
+    const esperado = esperadoEnCajon(cuadre.efectivoCentimos, montos.fondo);
+    return {
+      ok: true, cuadre, fondoCentimos: montos.fondo, esperadoCajonCentimos: esperado,
+      diferencia: calcularDiferencia(esperado, montos.contado),
+    };
   } catch {
     return { ok: false, mensaje: MENSAJE_ERROR };
   }
@@ -40,11 +55,11 @@ export type RespuestaToquiCuadre =
  * A Claude solo van totales y referencias de cuentas (sin nombres, correos ni teléfonos). Si la
  * respuesta trae una cifra que no estaba en los datos, se muestra un mensaje genérico.
  */
-export async function explicarCuadreAction(contado: unknown): Promise<RespuestaToquiCuadre> {
+export async function explicarCuadreAction(contado: unknown, fondo: unknown = null): Promise<RespuestaToquiCuadre> {
   const acceso = await accesoCuadre();
   if (!acceso) return { ok: false, mensaje: MENSAJE_SIN_PERMISO };
-  const efectivo = leerEfectivoContado(contado);
-  if (!efectivo.ok) return { ok: false, mensaje: efectivo.mensaje };
+  const montos = leerMontos(contado, fondo);
+  if (!montos.ok) return { ok: false, mensaje: montos.mensaje };
 
   let cuadre: CuadreDia;
   try {
@@ -52,7 +67,8 @@ export async function explicarCuadreAction(contado: unknown): Promise<RespuestaT
   } catch {
     return { ok: false, mensaje: MENSAJE_ERROR };
   }
-  const datos = datosParaToqui(cuadre, efectivo.centimos, calcularDiferencia(cuadre.efectivoCentimos, efectivo.centimos));
+  const esperado = esperadoEnCajon(cuadre.efectivoCentimos, montos.fondo);
+  const datos = datosParaToqui(cuadre, montos.contado, calcularDiferencia(esperado, montos.contado), montos.fondo);
   const respuesta = await preguntarAClaude({
     instrucciones: INSTRUCCIONES,
     mensajes: [{ rol: "usuario", texto: mensajeParaToqui(datos) }],

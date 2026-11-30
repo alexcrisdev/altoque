@@ -7,9 +7,10 @@ llama a Claude. **Sin migración**: todo sale de consultas fijas de solo lectura
 
 - En `/caja`, «Cuadre del día» debajo de «Cuentas por cobrar o cerrar»: efectivo esperado vs
   contado, Yape y tarjeta del día. Lo calcula la base (solo pagos confirmados, hora de Lima).
-- **Efectivo esperado** = pagos en efectivo confirmados hoy. **Registrado** = efectivo que la caja
-  cuenta y escribe (no se guarda; se valida en el servidor). Diferencia en color: cuadra (verde),
-  falta (rojo), sobra (naranja). Sin efectivo contado se ven los totales y qué revisar, sin diferencia.
+- **Esperado en el cajón** = **fondo inicial** (opcional, vacío = 0) + pagos en efectivo confirmados
+  hoy. **Registrado** = efectivo que la caja cuenta y escribe. Ninguno se guarda; los dos se validan en
+  el servidor. Diferencia = contado − (fondo + efectivo del día), en color: cuadra (verde), falta
+  (rojo), sobra (naranja). Sin efectivo contado se ven los totales y qué revisar, sin diferencia.
 - «Explicar con Toqui»: Claude explica los números y sugiere qué revisar; **no inventa cifras**
   (cada número de la respuesta debe estar en los datos enviados; si no, mensaje genérico).
 - Solo CASHIER, ADMIN y OWNER (servidor). Sin datos personales de clientes.
