@@ -11,6 +11,7 @@ const R = {
   productos: "/admin/productos",
   pedidos: "/admin/pedidos",
   cuentas: "/admin/cuentas",
+  equipo: "/admin/equipo", // US-169: «⚙ Mi restaurante → Equipo», al pie del menú
 } as const;
 
 const tocar = { tipo: "tocar" } as const;
@@ -149,6 +150,22 @@ export const TUTORIALES_ADMIN: Tutorial[] = [
       { objetivo: "guardar-para-llevar", texto: "Toca «Guardar».", avanza: tocar },
     ],
     final: "¡Listo! Tu mostrador ya pide los datos que elegiste",
+  },
+  // ---------- Mi restaurante (US-169) ----------
+  {
+    id: "invitar-personal", grupo: "Mi restaurante", nombre: "Invitar a mi personal", ruta: R.equipo,
+    claves: [["invitar"], ["invito"], ["invitacion"], ["dar", "acceso"], ["agregar", "personal"], ["agrego", "personal"],
+      ["cuenta", "mesero"], ["cuenta", "cajero"], ["cuenta", "cocinero"], ["cuenta", "personal"], ["nuevo", "trabajador"]],
+    descripcion: "Da acceso a una persona del equipo (mesero, cocina, caja o administrador) con un enlace para que cree "
+      + "su contraseña. Ej.: «quiero que mi mesero entre a la app», «crear usuario para mi cajera», «contraté a alguien nuevo».",
+    pasos: [
+      { objetivo: "invitar-persona", texto: "Toca «+ Invitar persona».", avanza: tocar },
+      { objetivo: "nombre-invitado", texto: "Escribe su nombre.", avanza: completar },
+      { objetivo: "correo-invitado", texto: "Escribe su correo. Si usa Gmail, después también podrá entrar con Google.", avanza: completar },
+      { objetivo: "rol-invitado", texto: "Elige su rol: Administrador, Mesero, Cocina o Caja. Cada rol ve solo su panel.", avanza: siguiente },
+      { objetivo: "enviar-invitacion", texto: "Toca «Invitar».", avanza: tocar },
+    ],
+    final: "¡Listo! Copia el enlace y compártelo solo con esa persona (vence en 1 hora y sirve una vez). Con él crea su contraseña y entra a su panel",
   },
   // ---------- Bienvenida (un paso por pantalla) ----------
   {
