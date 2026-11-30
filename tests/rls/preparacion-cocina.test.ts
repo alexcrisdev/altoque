@@ -7,7 +7,8 @@ try { local = !!url && ["127.0.0.1", "localhost"].includes(new URL(url).hostname
 const restaurante = "10000000-0000-0000-0000-000000000001";
 const pedidos: string[] = [];
 let servidor: SupabaseClient, caja: SupabaseClient, mesero: SupabaseClient;
-let qr: string, sucursal: string, bebida: string, plato: string;
+let qr: string, sucursal: string, bebida: { id: string; price: number }, plato: string;
+const PRECIO_PLATO = 10;
 
 function exigir<T>(resultado: { data: T | null; error: { message: string } | null }): NonNullable<T> {
   if (resultado.error || resultado.data == null) throw new Error(resultado.error?.message ?? "Sin datos");
@@ -27,12 +28,12 @@ describe.skipIf(!local)("US-165 · preparación tras el pago, solo Supabase loca
     sucursal = qrMostrador.branch_id;
     const categoria = exigir(await servidor.from("categories").select("id").eq("restaurant_id", restaurante).limit(1)
       .single<{ id: string }>()).id;
-    const productos = exigir(await servidor.from("products").insert([false, true].map((preparacion) => ({
-      restaurant_id: restaurante, category_id: categoria, price: 10, available: true, active: true,
-      name: "Prueba US-165 " + crypto.randomUUID(), requires_preparation: preparacion,
-    }))).select("id, requires_preparation").overrideTypes<{ id: string; requires_preparation: boolean }[], { merge: false }>());
-    bebida = productos.find((p) => !p.requires_preparation)!.id;
-    plato = productos.find((p) => p.requires_preparation)!.id;
+    bebida = exigir(await servidor.from("products").select("id, price").eq("restaurant_id", restaurante)
+      .eq("name", "Inca Kola 500 ml").eq("requires_preparation", false).single<{ id: string; price: number }>());
+    plato = exigir(await servidor.from("products").insert({
+      restaurant_id: restaurante, category_id: categoria, price: PRECIO_PLATO, available: true, active: true,
+      name: "Prueba US-165 " + crypto.randomUUID(), requires_preparation: true,
+    }).select("id").single<{ id: string }>()).id;
   });
 
   afterAll(async () => {
@@ -41,12 +42,11 @@ describe.skipIf(!local)("US-165 · preparación tras el pago, solo Supabase loca
       await servidor.from("payments").delete().eq("order_id", id);
       await servidor.from("orders").delete().eq("id", id);
     }
-    const productos = [bebida, plato].filter(Boolean);
-    if (productos.length) await servidor.from("products").delete().in("id", productos);
+    if (plato) await servidor.from("products").delete().eq("id", plato);
   });
 
   it.each([false, true])("solo sustituye preparación cuando todas las líneas son envasadas (mixto: %s)", async (mixto) => {
-    const insumos = mixto ? [bebida, plato] : [bebida];
+    const insumos = mixto ? [bebida.id, plato] : [bebida.id];
     const id = exigir(await servidor.rpc("registrar_pedido_cliente", {
       p_qr_code_id: qr, p_idempotency_key: crypto.randomUUID(),
       p_items: insumos.map((productoId) => ({ productoId, cantidad: 1, observacion: "Prueba US-165" })),
@@ -57,7 +57,7 @@ describe.skipIf(!local)("US-165 · preparación tras el pago, solo Supabase loca
     const estado = async () => exigir(await servidor.from("orders").select("status,ready_at").eq("id", id)
       .single<{ status: string; ready_at: string | null }>());
     expect((await estado()).status).toBe("PENDING");
-    const monto = insumos.length * 10;
+    const monto = bebida.price + (mixto ? PRECIO_PLATO : 0);
     exigir(await caja.rpc("registrar_pago", {
       p_sesion_id: null, p_pedido_id: id, p_metodo: "CASH", p_monto: monto,
       p_recibido: monto, p_referencia: null, p_aprobado: null, p_clave: crypto.randomUUID(),
@@ -74,7 +74,7 @@ describe.skipIf(!local)("US-165 · preparación tras el pago, solo Supabase loca
     const { pedido_id: id } = exigir(await mesero.rpc("registrar_pedido_mesero", {
       p_restaurant_id: restaurante, p_modality: "TAKEAWAY",
       p_dining_table_id: null, p_branch_id: sucursal, p_idempotency_key: crypto.randomUUID(),
-      p_items: [{ productoId: bebida, cantidad: 1, observacion: "Prueba US-165" }],
+      p_items: [{ productoId: bebida.id, cantidad: 1, observacion: "Prueba US-165" }],
     }).single<{ pedido_id: string }>());
     pedidos.push(id);
     const pedido = exigir(await servidor.from("orders").select("status,ready_at").eq("id", id)

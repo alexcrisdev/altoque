@@ -38,7 +38,9 @@ beforeAll(async () => {
   const [mesas, sesiones, productos] = await Promise.all([
     mesero.from("dining_tables").select("id, branch_id").eq("restaurant_id", restauranteId).eq("active", true).order("number"),
     mesero.from("table_sessions").select("dining_table_id").eq("restaurant_id", restauranteId).is("closed_at", null),
-    mesero.from("products").select("id").eq("restaurant_id", restauranteId).eq("active", true).eq("available", true).limit(1),
+    // El pedido de prueba necesita pasar por cocina.
+    mesero.from("products").select("id").eq("restaurant_id", restauranteId).eq("active", true).eq("available", true)
+      .eq("requires_preparation", true).limit(1),
   ]);
   if (mesas.error || sesiones.error || productos.error) throw new Error("No se pudieron leer los datos demo US-017.");
   const ocupadas = new Set((sesiones.data ?? []).map((sesion) => sesion.dining_table_id));
