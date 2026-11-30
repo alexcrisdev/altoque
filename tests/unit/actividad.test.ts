@@ -98,3 +98,13 @@ describe("US-099 2b: registro de actividad", () => {
     expect(texto).not.toMatch(/@|\b9\d{8}\b|\b\d{13,19}\b/);
   });
 });
+
+describe("US-099: consulta de pagos de la actividad", () => {
+  it("nombra la relación con orders (payments tiene dos: order_id y pedido_efectivo_id)", async () => {
+    const { readFileSync } = await import("node:fs");
+    const codigo = readFileSync("src/features/dashboard/actividad.ts", "utf8");
+    const consultaPagos = codigo.slice(codigo.indexOf('from("payments")'), codigo.indexOf('from("account_closures")'));
+    expect(consultaPagos).toContain("orders!payments_order_id_fkey(order_number)");
+    expect(consultaPagos).not.toMatch(/[\s,]orders\(order_number\)/);
+  });
+});

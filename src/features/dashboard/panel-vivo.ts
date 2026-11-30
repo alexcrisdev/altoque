@@ -49,7 +49,7 @@ async function seguro<T>(nombre: string, tarea: () => Promise<T>): Promise<T | n
   }
 }
 
-type PagoFila = PagoVenta & PagoHora & { id: string };
+export type PagoFila = PagoVenta & PagoHora & { id: string };
 
 // US-145 (US-111): conteo exacto. Se pagina por «id mayor que el último leído», no por
 // posición: si entra un pedido o pago mientras se pagina, ninguna fila se cuenta dos veces
@@ -69,17 +69,20 @@ async function leerPorId<T extends { id: string }>(
   }
 }
 
-type Cliente = Awaited<ReturnType<typeof crearClienteServidor>>;
+export type Cliente = Awaited<ReturnType<typeof crearClienteServidor>>;
 
-async function pagosDelDia(
-  supabase: Cliente, restauranteId: string, fecha: string, idsDePrueba: ReadonlySet<string>, corteUtc: string,
+// US-155: también para varios días (Dashboard). Sin corte, hasta el final de «hasta».
+export async function pagosDelRango(
+  supabase: Cliente, restauranteId: string, desde: string, hasta: string, idsDePrueba: ReadonlySet<string>, corteUtc?: string,
 ): Promise<PagoFila[]> {
-  const { desdeUtc, hastaUtcExclusivo } = rangoLimaAUtc(fecha, fecha);
+  const { desdeUtc, hastaUtcExclusivo: finRango } = rangoLimaAUtc(desde, hasta);
+  // Lo que termine primero: el corte («hasta esta hora») o el final del rango.
+  const fin = corteUtc && corteUtc < finRango ? corteUtc : finRango;
   const filas = await leerPorId("pagos", (despuesDe) => {
     let consulta = supabase.from("payments")
       .select("id, table_session_id, order_id, method, status, amount, confirmed_at")
       .eq("restaurant_id", restauranteId).eq("status", "CONFIRMED")
-      .gte("confirmed_at", desdeUtc).lt("confirmed_at", corteUtc < hastaUtcExclusivo ? corteUtc : hastaUtcExclusivo);
+      .gte("confirmed_at", desdeUtc).lt("confirmed_at", fin);
     if (despuesDe) consulta = consulta.gt("id", despuesDe);
     return consulta.order("id").limit(TAMANO_PAGINA).overrideTypes<PagoFila[], { merge: false }>();
   });
@@ -113,14 +116,16 @@ async function pagosDelDia(
     : !!pago.table_session_id && sesionesValidas.has(pago.table_session_id));
 }
 
-async function pedidosDelDia(
-  supabase: Cliente, restauranteId: string, fecha: string, idsDePrueba: ReadonlySet<string>, corteUtc: string,
+export async function pedidosDelRango(
+  supabase: Cliente, restauranteId: string, desde: string, hasta: string, idsDePrueba: ReadonlySet<string>, corteUtc?: string,
 ): Promise<number> {
-  const { desdeUtc, hastaUtcExclusivo } = rangoLimaAUtc(fecha, fecha);
+  const { desdeUtc, hastaUtcExclusivo: finRango } = rangoLimaAUtc(desde, hasta);
+  // Lo que termine primero: el corte («hasta esta hora») o el final del rango.
+  const fin = corteUtc && corteUtc < finRango ? corteUtc : finRango;
   const pedidos = await leerPorId("pedidos", (despuesDe) => {
     let consulta = supabase.from("orders").select("id")
       .eq("restaurant_id", restauranteId).neq("status", "CANCELLED")
-      .gte("created_at", desdeUtc).lt("created_at", corteUtc < hastaUtcExclusivo ? corteUtc : hastaUtcExclusivo);
+      .gte("created_at", desdeUtc).lt("created_at", fin);
     if (despuesDe) consulta = consulta.gt("id", despuesDe);
     return consulta.order("id").limit(TAMANO_PAGINA);
   });
@@ -148,7 +153,7 @@ async function pedidosPendientes(supabase: Cliente, restauranteId: string, idsDe
   return pendientes.filter((pedido) => !esPedidoDePrueba(pedido.id, idsDePrueba));
 }
 
-async function mesas(supabase: Cliente, restauranteId: string, idsDePrueba: ReadonlySet<string>) {
+export async function mesas(supabase: Cliente, restauranteId: string, idsDePrueba: ReadonlySet<string>) {
   const [tablas, sesiones, pendientes] = await Promise.all([
     supabase.from("dining_tables").select("id, number").eq("restaurant_id", restauranteId).eq("active", true)
       .overrideTypes<{ id: string; number: number }[], { merge: false }>(),
@@ -171,7 +176,7 @@ async function mesas(supabase: Cliente, restauranteId: string, idsDePrueba: Read
   };
 }
 
-async function stock(restauranteId: string, fecha: string) {
+export async function stock(restauranteId: string, fecha: string) {
   const supabase = await crearClienteServidor();
   const [diario, productos] = await Promise.all([
     supabase.from("product_daily_stock").select("quantity, sold, products(name)")
@@ -196,10 +201,10 @@ export async function obtenerPanelVivo(restauranteId: string, ahora = Date.now()
 
   const [pagosHoy, pagosAyer, pedHoy, pedAyer, cocHoy, cocAyer, satHoy, satAyer, tendencias, estadoMesa, alertas] =
     await Promise.all([
-      seguro("pagosHoy", () => pagosDelDia(supabase, restauranteId, hoy, idsDePrueba, corteHoyUtc)),
-      seguro("pagosAyer", () => pagosDelDia(supabase, restauranteId, ayer, idsDePrueba, corteAyerUtc)),
-      seguro("pedidosHoy", () => pedidosDelDia(supabase, restauranteId, hoy, idsDePrueba, corteHoyUtc)),
-      seguro("pedidosAyer", () => pedidosDelDia(supabase, restauranteId, ayer, idsDePrueba, corteAyerUtc)),
+      seguro("pagosHoy", () => pagosDelRango(supabase, restauranteId, hoy, hoy, idsDePrueba, corteHoyUtc)),
+      seguro("pagosAyer", () => pagosDelRango(supabase, restauranteId, ayer, ayer, idsDePrueba, corteAyerUtc)),
+      seguro("pedidosHoy", () => pedidosDelRango(supabase, restauranteId, hoy, hoy, idsDePrueba, corteHoyUtc)),
+      seguro("pedidosAyer", () => pedidosDelRango(supabase, restauranteId, ayer, ayer, idsDePrueba, corteAyerUtc)),
       seguro("cocinaHoy", () => cocinaMinutos(restauranteId, hoy, idsDePrueba, corteHoyUtc)),
       seguro("cocinaAyer", () => cocinaMinutos(restauranteId, ayer, idsDePrueba, corteAyerUtc)),
       seguro("satisfaccionHoy", () => satisfaccion(restauranteId, hoy, idsDePrueba, corteHoyUtc)),

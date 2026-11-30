@@ -56,6 +56,10 @@ test("US-154: el dueño pregunta cómo crear una mesa, Toqui lo guía y Primeros
 
   // La lista «Primeros pasos» marca el avance.
   await page.getByRole("button", { name: TOQUI }).click();
+  // US-152: ya preguntó algo, así que las guías están plegadas: se despliegan.
+  const guias = chat.getByRole("button", { name: /^Guías/ });
+  await expect(guias).toHaveAttribute("aria-expanded", "false");
+  await guias.click();
   await chat.getByRole("button", { name: /Primeros pasos · 1\/5/ }).click();
   await expect(chat.getByRole("progressbar", { name: "Avance de primeros pasos" })).toHaveAttribute("aria-valuenow", "20");
   await expect(chat.getByRole("listitem").filter({ hasText: "Crear mesas" })).toContainText("(hecho)");

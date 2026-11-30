@@ -1,6 +1,7 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath, updateTag } from "next/cache";
+import { etiquetaDashboard } from "../dashboard/periodo-logica";
 import { guardarEstadoPedido } from "./estado-servidor";
 import { obtenerSesion } from "../auth/sesion";
 import { registrarAccesoDenegado } from "../auth/registro-accesos";
@@ -41,6 +42,11 @@ export async function cambiarEstadoPedido(
     return { ok: false, mensaje: mensajeErrorEstado(codigo ?? "") };
   }
 
+  // US-155: un pedido cancelado (también de días pasados) cambia las cifras: se borran los
+  // números guardados del Dashboard de su restaurante.
+  if (nuevoEstado === "CANCELLED") {
+    for (const id of new Set(sesion.membresias.map((m) => m.restaurantId))) updateTag(etiquetaDashboard(id));
+  }
   revalidatePath("/cocina");
   revalidatePath("/mesero");
   revalidatePath("/admin/pedidos");

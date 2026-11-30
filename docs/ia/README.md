@@ -135,6 +135,11 @@ la posición en el navegador, globo de saludo, chat con preguntas sugeridas, `ar
 Escape para cerrar, «reducir movimiento» y celular de 360 px (se asoma desde el borde).
 Usa una `clavePosicion` distinta por rol. Solo manda a la IA los últimos 10 mensajes.
 
+Opcional (US-152): `plegable={{ clave: "altoque:toqui-plegado:<rol>" }}` pliega las guías de arriba
+(«📋 Guías») y las preguntas sugeridas («💡 Preguntas sugeridas»). Están desplegadas hasta la primera
+pregunta y luego plegadas; tocar una pregunta sugerida la envía y pliega su fila; la elección de la
+persona se recuerda en el navegador. Hoy solo lo usa el admin; sin la opción, Toqui se ve como siempre.
+
 ## 4. Reglas de la IA en AlToque
 
 1. **La IA propone y la persona confirma.** Nada se guarda ni se cobra solo porque lo dijo
@@ -290,6 +295,28 @@ TUTORIALES_CLIENTE, uso)` y devuelve `{ ok: true, texto, tutorial: id }`; Toqui 
 Accesibilidad incluida: Escape sale, el foco va al globo en cada paso, el texto del paso se anuncia
 (`aria-live`), sin animaciones ni confeti con «reducir movimiento» y, a 360 px, el globo no tapa el
 elemento resaltado. Lo visto se guarda en `localStorage` con try/catch: si falla, todo sigue funcionando.
+
+## 8b. Resumen de IA del Dashboard (US-155)
+
+- **La base calcula, Claude explica.** `obtenerDashboard` (`src/features/dashboard/dashboard.ts`) saca todos
+  los números del período con las mismas consultas del panel en vivo y de Reportes. `datosParaResumen`
+  (`src/features/ia/resumen-dashboard/logica.ts`) los deja en un JSON chico: montos, conteos y nombres de
+  platos, sin clientes ni personal. Lo que falta no se manda, así Claude no lo menciona.
+- **Instrucciones fijas** en `instrucciones.ts` (en caché de Anthropic); los números van en el mensaje.
+  Esfuerzo `low`, **sin razonamiento interno** (`pensar: false` → `thinking: { type: "disabled" }`) y
+  `maxTokens` 400 (el texto pide máx. 80 palabras), función `resumen-dashboard` (cuenta para el límite de uso).
+- **Respuesta cortada:** si Claude llega al tope (`stop_reason: "max_tokens"`), `preguntarAClaude` registra
+  `"cortado"` con los tokens y devuelve «no disponible»: nunca se muestra ni se guarda media frase (vale para
+  todas las HU).
+- **Se guarda en el servidor** con `unstable_cache` (sin migración). La clave es solo restaurante + período
+  (los números van en el cierre de la función): en «Hoy» Claude se llama como mucho una vez cada 30 minutos
+  aunque la pantalla se refresque cada 20 s; un período cerrado (7 días, 30 días, fechas pasadas) se guarda
+  una vez. En Vercel esa caché se comparte entre instancias y sobrevive a los deploys.
+- **«Actualizar resumen»** borra solo esa entrada (`updateTag` con la etiqueta
+  `resumen-dashboard:<restaurante>:<período>`).
+- **Sin ventas no se llama a Claude.** Si Claude falla o está en su límite, el Dashboard se ve igual
+  («Resumen no disponible por ahora») y se espera un minuto antes de reintentar.
+- Con `IA_SIMULADA=1` devuelve un texto fijo («Resumen simulado…»).
 
 ## 9. Pruebas
 

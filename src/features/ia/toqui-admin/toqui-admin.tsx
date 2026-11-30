@@ -27,6 +27,7 @@ export async function ToquiAdmin() {
       descripcion="Te explico cómo va tu restaurante"
       clavePosicion="altoque:toqui-posicion:admin"
       guia={configGuiaAdmin(AYUDAS_ADMIN)} // US-154: tutoriales, bienvenida, primeros pasos y lupa
+      plegable={{ clave: "altoque:toqui-plegado:admin" }} // US-152: guías y sugerencias plegables
     />
   );
 }
