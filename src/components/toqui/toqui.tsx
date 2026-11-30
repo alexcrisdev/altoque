@@ -5,6 +5,7 @@
 // recibe `responder`, una acción de servidor de cada HU que usa preguntarAClaude.
 import { useCallback, useEffect, useEffectEvent, useId, useMemo, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import { EVENTO_ABRIR_TOQUI } from "./abrir";
+import { usePathname, useRouter } from "next/navigation";
 import { Boton } from "@/components/ui";
 import { PersonajeToqui } from "./personaje";
 import { useCerrarDialogoAlOcultar } from "../../lib/cerrar-dialogo-al-ocultar";
@@ -40,6 +41,13 @@ export type ToquiProps = {
    * La elección de la persona se guarda en el navegador con esta clave. Sin esto, se ve como siempre.
    */
   plegable?: { clave: string };
+  /**
+   * US-155 (opcional): aplica una propuesta de Toqui (por ejemplo, las tarjetas del Dashboard). Si la
+   * respuesta trae `propuesta`, Toqui muestra «Aplicar» y «Cancelar»; nada cambia hasta «Aplicar».
+   * `rutaPropuesta`: adónde ir después de aplicar si la persona está en otra pantalla.
+   */
+  alAplicarPropuesta?: (tarjetas: string[]) => Promise<{ ok: boolean; mensaje: string }>;
+  rutaPropuesta?: string;
 };
 
 const CHIP_TUTORIALES = "¿Qué tutoriales tienes?";
@@ -73,7 +81,11 @@ export function Toqui({
   nombre = "Toqui",
   guia: configGuia,
   plegable,
+  alAplicarPropuesta,
+  rutaPropuesta,
 }: ToquiProps) {
+  const router = useRouter();
+  const ruta = usePathname();
   const envoltura = useRef<HTMLDivElement>(null);
   const boton = useRef<HTMLButtonElement>(null);
   const dialogo = useRef<HTMLDialogElement>(null);
@@ -217,12 +229,38 @@ export function Toqui({
       const elegido = r.ok && r.tutorial ? guia.tutorialPorId(r.tutorial) : undefined;
       linea = !r.ok ? { de: "aviso", texto: r.motivo }
         : elegido ? { de: "asistente", texto: ofrecer(elegido.nombre), tutorial: elegido.id }
+        : r.propuesta && alAplicarPropuesta ? { de: "asistente", texto: r.texto, propuesta: r.propuesta }
         : { de: "asistente", texto: r.texto };
     } catch {
       linea = { de: "aviso", texto: MENSAJE_FALLA }; // sin internet o el servidor no respondió
     }
     setLineas((actuales) => [...actuales, linea]);
     setPensando(false);
+  }
+
+  // US-155: «Aplicar» guarda la propuesta (igual que el panel ⚙ Personalizar); «Cancelar» no cambia nada.
+  const [aplicando, setAplicando] = useState(false);
+  async function resolverPropuesta(indice: number, aplicar: boolean) {
+    const linea = lineas[indice];
+    if (!linea?.propuesta || linea.resuelta || aplicando) return;
+    if (!aplicar) {
+      setLineas((actuales) => [...actuales.map((l, i) => (i === indice ? { ...l, resuelta: "cancelada" as const } : l)),
+        { de: "asistente", texto: "Listo, no cambié nada.", local: true }]);
+      return;
+    }
+    setAplicando(true);
+    let r: { ok: boolean; mensaje: string };
+    try {
+      r = alAplicarPropuesta ? await alAplicarPropuesta(linea.propuesta.tarjetas) : { ok: false, mensaje: MENSAJE_FALLA };
+    } catch {
+      r = { ok: false, mensaje: MENSAJE_FALLA };
+    }
+    setAplicando(false);
+    setLineas((actuales) => [
+      ...actuales.map((l, i) => (i === indice && r.ok ? { ...l, resuelta: "aplicada" as const } : l)),
+      r.ok ? { de: "asistente", texto: "¡Listo! Tu Dashboard ya cambió.", local: true } : { de: "aviso", texto: r.mensaje },
+    ]);
+    if (r.ok && rutaPropuesta && ruta !== rutaPropuesta) router.push(rutaPropuesta);
   }
 
   // «Solo explícame»: los pasos escritos en código, nunca generados por la IA.
@@ -365,6 +403,18 @@ export function Toqui({
                   {l.pasos && <ol className="mt-1 list-decimal space-y-1 pl-5">{l.pasos.map((p) => <li key={p}>{p}</li>)}</ol>}
                   {l.tutorial && <OfertaTutorial id={l.tutorial} guia={guia} deshabilitado={pensando} alExplicar={explicar} />}
                   {l.lista && <ListaTutoriales guia={guia} />}
+                  {l.propuesta && (
+                    l.resuelta ? (
+                      <p className="mt-1 text-xs font-semibold text-texto-suave">{l.resuelta === "aplicada" ? "Aplicada" : "Cancelada"}</p>
+                    ) : (
+                      <div className="mt-2 flex flex-wrap gap-2" data-tour="propuesta-tablero">
+                        <Boton type="button" tamano="propio" esquina="sm" className="px-3 py-1.5 text-sm" cargando={aplicando}
+                          disabled={aplicando} onClick={() => void resolverPropuesta(i, true)}>Aplicar</Boton>
+                        <Boton type="button" variante="secundario" tamano="propio" esquina="sm" className="px-3 py-1.5 text-sm"
+                          disabled={aplicando} onClick={() => void resolverPropuesta(i, false)}>Cancelar</Boton>
+                      </div>
+                    )
+                  )}
                 </div>
               ) : (
                 <p className="toqui-burbuja">
