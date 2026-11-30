@@ -97,6 +97,7 @@ export async function verificarCapturaYapeAction(datos: FormData): Promise<Respu
     imagen,
     formato: { esquema: ESQUEMA_LECTURA },
     esfuerzo: "low",
+    pensar: false, // leer una captura no necesita razonar: todo el tope queda para la respuesta
     maxTokens: MAX_TOKENS,
     uso: { restauranteId, usuarioId: sesion.usuario.id, funcion: FUNCION_USO },
     respuestaSimulada: respuestaSimulada(meta.centimos, titular, imagen.base64, ahora),

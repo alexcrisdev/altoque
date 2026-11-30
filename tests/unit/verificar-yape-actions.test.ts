@@ -132,6 +132,7 @@ describe("verificarCapturaYapeAction: lectura y comparación", () => {
     const cuerpo = crear.mock.calls[0][0];
     expect(cuerpo.max_tokens).toBe(400);
     expect(cuerpo.output_config.effort).toBe("low");
+    expect(cuerpo.thinking).toEqual({ type: "disabled" }); // pensar: false
     expect(cuerpo.output_config.format.type).toBe("json_schema");
     expect(cuerpo.system[0].text).toBe(INSTRUCCIONES);
     expect(cuerpo.messages[0].content[0]).toMatchObject({ type: "image", source: { media_type: "image/png" } });
