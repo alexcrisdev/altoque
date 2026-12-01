@@ -36,6 +36,15 @@ it("consulta el resultado de caja autorizado para el restaurante y excluye sesio
   expect(pedidos).toHaveBeenCalledWith("restaurante", true);
 });
 
+it("revisión Sprint 12: un pedido PENDING (sin pagar) con una línea READY no cuenta como listo", async () => {
+  pedidos.mockResolvedValue([
+    { modalidad: "DINE_IN", mesaId: "m1", numero: 20, estado: "PENDING", lineas: [{ estado: "READY" }] },
+    { modalidad: "DINE_IN", mesaId: "m1", numero: 21, estado: "IN_PROGRESS", lineas: [{ estado: "PENDING" }, { estado: "READY" }] },
+    { modalidad: "DINE_IN", mesaId: "m1", numero: 22, estado: "IN_PROGRESS", lineas: [{ estado: "PENDING" }] },
+  ]);
+  expect((await consultarEstadoMesas("restaurante")).listos).toEqual([{ mesa: 1, pedido: 21 }]);
+});
+
 it("propaga errores de lectura sin inventar un resultado vacío", async () => {
   rpc.mockResolvedValue({ error: { code: "fallo" }, data: null });
   await expect(consultarEstadoMesas("restaurante")).rejects.toThrow();

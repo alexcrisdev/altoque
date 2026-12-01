@@ -17,6 +17,8 @@ describe.skipIf(!local)("US-153: base vectorial en PostgreSQL local", () => {
     ["escritura", "nadie escribe desde el navegador"],
     ["funciones", "un usuario del panel no usa las funciones de servicio"],
     ["busqueda", "la búsqueda filtra por restaurante y ordena por similitud"],
+    ["busqueda_hnsw", "con muchos restaurantes igual devuelve las opiniones propias (iterative scan)"],
+    ["omitidos", "un comentario que queda vacío se marca y no vuelve como pendiente"],
     ["guardar", "solo se guardan opiniones de calificaciones reales; el manual se poda"],
   ])("%s: %s (transacción con rollback)", (caso) => {
     const salida = execFileSync("docker", ["exec", "-i", "supabase_db_altoque", "psql", "-U", "postgres", "-d", "postgres",

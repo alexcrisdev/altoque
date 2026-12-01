@@ -83,8 +83,8 @@ actualiza su sección y vuelve a correr `npm run ia:indexar-manual`.
 - Al pie del menú toca «⚙ Mi restaurante → Equipo». Ves a cada persona con su rol, su estado (Activo, Invitado sin entrar aún o Desactivado) y su último acceso.
 - Para dar acceso toca «+ Invitar persona», escribe nombre, correo y rol (Administrador, Mesero, Cocina o Caja) y toca «Invitar». El rol Dueño no se invita.
 - Si el correo no tiene cuenta, te damos un enlace: toca «Copiar» y compártelo solo con esa persona (vence en 1 hora y sirve una vez). Con él crea su contraseña y entra.
-- Si ya tiene cuenta, se agrega a tu equipo y entra con su cuenta de siempre. Con un Gmail también puede usar «Continuar con Google»: es la misma cuenta.
-- «Cambiar rol», «Desactivar» (pierde el acceso en su siguiente página), «Reactivar», «Restablecer acceso» (enlace para una contraseña nueva) y «Generar nuevo enlace» piden confirmación.
+- Solo se invitan correos sin cuenta en AlToque; si ya tiene una, verás un aviso.
+- «Cambiar rol», «Desactivar» (pierde el acceso en su siguiente página), «Reactivar», «Restablecer acceso» (enlace para una contraseña nueva; solo personal que trabaja únicamente contigo) y «Generar nuevo enlace» piden confirmación.
 - Nadie se cambia a sí mismo, el administrador no toca al dueño y siempre queda un dueño activo. «Historial de cambios» muestra quién hizo qué y cuándo.
 
 ## Crear mi restaurante

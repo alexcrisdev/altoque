@@ -20,8 +20,10 @@ export async function consultarEstadoMesas(restauranteId: string, ahora = Date.n
     pagosEnCaja: solicitudes.flatMap((p) =>
       mesas.some((mesa) => mesa.numero === p.mesa_numero && mesa.sesion?.id === p.mesa_sesion_id)
         ? [{ mesa: p.mesa_numero, pedido: Number(p.numero) }] : []),
+    // Revisión Sprint 12: un pedido PENDING (sin pagar) no está «listo» aunque tenga una línea READY
+    // (las bebidas envasadas nacen READY). Solo READY, o IN_PROGRESS con alguna línea READY.
     listos: pedidos.flatMap((p) => p.modalidad === "DINE_IN" && p.mesaId && sesiones.has(p.mesaId)
-      && (p.estado === "READY" || p.lineas?.some((linea) => linea.estado === "READY"))
+      && (p.estado === "READY" || (p.estado === "IN_PROGRESS" && p.lineas?.some((linea) => linea.estado === "READY")))
       ? [{ mesa: sesiones.get(p.mesaId)!.numero, pedido: p.numero }] : []),
     habilitadas: mesas.filter((m) => m.sesion && sesionReciente(m.sesion.abiertaDesde, ahora)).map((m) => m.numero),
   };

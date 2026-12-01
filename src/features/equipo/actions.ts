@@ -3,7 +3,8 @@
 import { headers } from "next/headers";
 import { refresh } from "next/cache";
 import { requerirPanel } from "@/features/auth/sesion";
-import { armarEnlace, origenApp, textoVigencia, type TipoEnlace } from "@/features/auth/enlaces-logica";
+// Import relativo: así las pruebas unitarias (Vitest) lo resuelven sin alias.
+import { armarEnlace, origenApp, textoVigencia, type TipoEnlace } from "../auth/enlaces-logica";
 import {
   agregarMiembro, borrarCuentaRecienCreada, buscarCuentaPorCorreo, cambiarEstado, cambiarRol,
   generarEnlaceAuth, listarEquipo, registrarEnlace,
@@ -32,6 +33,7 @@ export type EstadoEquipo = {
   marca?: number;
 };
 
+const ENLACE_NO_PERMITIDO = "No se puede generar un enlace para esta cuenta: solo para personal que trabaja únicamente en tu restaurante.";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const error = (mensaje: string, errores?: ErroresInvitacion, valores?: EstadoEquipo["valores"]): EstadoEquipo => ({ tipo: "error", mensaje, errores, valores, marca: Date.now() });
 const ok = (mensaje: string, enlace?: { tokenHash: string; tipo: TipoEnlace; origen: string }): EstadoEquipo => ({
@@ -55,14 +57,9 @@ export async function invitarAction(_anterior: EstadoEquipo, formData: FormData)
 
   const existente = await buscarCuentaPorCorreo(correo);
   if (existente === usuario.id) return error(mensajeError("SELF_FORBIDDEN"), undefined, valores);
-
-  // Ya tiene cuenta (por ejemplo trabaja en otro restaurante): solo se agrega el rol aquí.
-  if (existente) {
-    const r = await agregarMiembro(restauranteId, existente, nombre, rol, false);
-    if (!r.ok) return error(mensajeError(r.codigo), undefined, valores);
-    refresh();
-    return ok("Listo: ya puede entrar con su cuenta.");
-  }
+  // Una cuenta que ya existe NO se agrega sin que esa persona acepte: con «Restablecer acceso»
+  // quien invita podría quedarse con ella. No se dice a qué restaurante pertenece.
+  if (existente) return error(mensajeError("ACCOUNT_EXISTS"), undefined, valores);
 
   // Cuenta nueva: se crea con un enlace de invitación y se agrega al equipo.
   const enlace = await generarEnlaceAuth("invite", correo, nombre);
@@ -89,8 +86,10 @@ export async function generarEnlaceAction(_anterior: EstadoEquipo, formData: For
   if (!(miembro.pendiente ? permisos.nuevoEnlace : permisos.restablecer)) return error(mensajeError("FORBIDDEN"));
 
   // Primero la base autoriza y deja el historial; si dice que no, no se genera ningún enlace.
+  // La base rechaza (FORBIDDEN) si la cuenta también está en otro restaurante o es dueña de alguno.
   const registro = await registrarEnlace(restauranteId, userId, miembro.pendiente ? "INVITE" : "RESET_ACCESS");
-  if (!registro.ok) return error(mensajeError(registro.codigo));
+  if (!registro.ok) return error(registro.codigo.includes("FORBIDDEN") && !registro.codigo.includes("SELF_FORBIDDEN")
+    ? ENLACE_NO_PERMITIDO : mensajeError(registro.codigo));
 
   // Invitado: invitación otra vez. Si ya abrió un enlace (correo confirmado) Supabase no deja
   // reinvitar: entonces va un enlace de restablecer, que también le deja crear su contraseña.

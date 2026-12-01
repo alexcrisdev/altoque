@@ -1,6 +1,7 @@
 "use server";
 
 import { obtenerSesion } from "@/features/auth/sesion";
+import { membresiaDelPanel } from "../../auth/membresias";
 import type { MensajeToqui, RespuestaToqui } from "@/components/toqui/historial";
 import { preguntarAClaude } from "../claude";
 import { consultarEstadoMesas } from "./datos";
@@ -9,7 +10,7 @@ import { textoEstadoMesas } from "./logica";
 export async function preguntarAToquiMesero(mensajes: MensajeToqui[]): Promise<RespuestaToqui> {
   try {
     const sesion = await obtenerSesion();
-    const membresia = sesion?.membresias.find((m) => m.rol === "WAITER" && m.restaurantId);
+    const membresia = membresiaDelPanel(sesion, ["WAITER"]);
     if (!sesion || !membresia) return { ok: false, motivo: "Solo el mesero puede consultar sus mesas." };
     const ultimo = Array.isArray(mensajes) ? mensajes.at(-1) : null;
     if (!ultimo || ultimo.rol !== "usuario" || typeof ultimo.texto !== "string" || !ultimo.texto.trim() || ultimo.texto.length > 500)

@@ -1,6 +1,7 @@
 "use server";
 
 import { obtenerSesion } from "../../auth/sesion";
+import { membresiaDelPanel } from "../../auth/membresias";
 import { buscarPorClaves } from "../../../components/toqui/tutorial/logica";
 import { preguntarAClaude } from "../claude";
 import { elegirTutorialConClaude } from "../elegir-tutorial";
@@ -35,8 +36,8 @@ const RESPUESTA_SIMULADA_BASE = "Respuesta simulada de Toqui (modo prueba: no se
 export async function preguntarAToquiAdmin(mensajes: MensajeIA[]): Promise<RespuestaToquiAdmin> {
   // Restaurante y rol salen de la SESIÓN, nunca del navegador. Sin OWNER o ADMIN no se llama a Claude.
   const sesion = await obtenerSesion();
-  const membresia = sesion?.membresias.find((m) => m.rol === "OWNER")
-    ?? sesion?.membresias.find((m) => m.rol === "ADMIN");
+  // Como antes, el dueño primero; entre varios restaurantes, siempre el mismo (el más antiguo).
+  const membresia = membresiaDelPanel(sesion, ["OWNER"]) ?? membresiaDelPanel(sesion, ["ADMIN"]);
   if (!sesion || !membresia) return { ok: false, codigo: "FORBIDDEN", motivo: MENSAJE_SIN_PERMISO };
 
   const historial = ultimosMensajes(mensajes);

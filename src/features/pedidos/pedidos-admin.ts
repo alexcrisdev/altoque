@@ -3,6 +3,7 @@ import { crearClienteServidor } from "@/lib/supabase/server";
 import type { Modalidad } from "./modalidad";
 import type { EstadoPedido } from "./estados";
 import type { BoletaPedido, PagoPedido, PedidoBase } from "./pedidos-lista-logica";
+import { leerPorIds, sinRepetidos, type PaginaPorIds } from "./lectura-por-lotes";
 
 export type PedidoAdmin = {
   id: string;
@@ -66,15 +67,16 @@ export const MAX_PEDIDOS_LISTA = 500;
 
 /**
  * US-157: pedidos del período con sus pagos y su boleta, filtrados SIEMPRE por el restaurante de la
- * sesión (y por RLS: receipts solo la leen caja, dueño y admin). Pagos y boletas se piden por fecha
- * (son posteriores al pedido), no con una lista enorme de ids.
+ * sesión (y por RLS: receipts solo la leen caja, dueño y admin).
+ * Revisión Sprint 12: pagos y boletas se piden SOLO de los pedidos y cuentas de la lista (por
+ * order_id y table_session_id, en lotes de 200 ids y paginados), porque PostgREST corta en 1000 filas
+ * y antes había pedidos que se veían «sin pago» o sin boleta.
  */
 export async function listarPedidosPeriodo(restauranteId: string, desde: string, hasta: string): Promise<{
   pedidos: PedidoBase[]; pagos: PagoPedido[]; boletas: BoletaPedido[]; recortado: boolean;
 }> {
   const supabase = await crearClienteServidor();
-  const [pedidos, pagos, boletas] = await Promise.all([
-    supabase.from("orders")
+  const pedidos = await supabase.from("orders")
       .select("id, order_number, daily_number, business_date, created_at, modality, status, customer_name, customer_phone, total, table_session_id, dining_tables(number), order_items(quantity)")
       .eq("restaurant_id", restauranteId).gte("created_at", desde).lt("created_at", hasta)
       .order("created_at", { ascending: false }).limit(MAX_PEDIDOS_LISTA + 1)
@@ -82,24 +84,42 @@ export async function listarPedidosPeriodo(restauranteId: string, desde: string,
         id: string; order_number: number; daily_number?: number | null; business_date?: string | null; created_at: string;
         modality: Modalidad; status: EstadoPedido; customer_name: string | null; customer_phone: string | null; total: number | string;
         table_session_id: string | null; dining_tables: { number: number } | null; order_items: { quantity: number }[];
-      }>, { merge: false }>(),
-    supabase.from("payments").select("order_id, table_session_id, method, status")
-      .eq("restaurant_id", restauranteId).gte("created_at", desde)
-      .overrideTypes<Array<{ order_id: string | null; table_session_id: string | null; method: PagoPedido["metodo"]; status: PagoPedido["estado"] }>, { merge: false }>(),
-    supabase.from("receipts").select("order_id, table_session_id, series, number, status, pdf_url, is_test")
-      .eq("restaurant_id", restauranteId).gte("created_at", desde)
-      .overrideTypes<Array<{
-        order_id: string | null; table_session_id: string | null; series: string; number: number;
-        status: BoletaPedido["estado"]; pdf_url: string | null; is_test: boolean;
-      }>, { merge: false }>(),
-  ]);
-  const error = pedidos.error ?? pagos.error ?? boletas.error;
-  if (error) {
-    console.error("listarPedidosPeriodo", error.code);
+      }>, { merge: false }>();
+  if (pedidos.error) {
+    console.error("listarPedidosPeriodo", pedidos.error.code);
     throw new Error("No se pudieron cargar los pedidos.");
   }
   const todas = pedidos.data ?? [];
   const filas = todas.slice(0, MAX_PEDIDOS_LISTA);
+
+  type FilaPago = { id: string; order_id: string | null; table_session_id: string | null; method: PagoPedido["metodo"]; status: PagoPedido["estado"] };
+  type FilaBoleta = {
+    id: string; order_id: string | null; table_session_id: string | null; series: string; number: number;
+    status: BoletaPedido["estado"]; pdf_url: string | null; is_test: boolean;
+  };
+  const pagosDe = (columna: "order_id" | "table_session_id"): PaginaPorIds<FilaPago> => (lote, inicio, fin) =>
+    supabase.from("payments").select("id, order_id, table_session_id, method, status")
+      .eq("restaurant_id", restauranteId).in(columna, lote).order("id").range(inicio, fin)
+      .overrideTypes<FilaPago[], { merge: false }>();
+  const boletasDe = (columna: "order_id" | "table_session_id"): PaginaPorIds<FilaBoleta> => (lote, inicio, fin) =>
+    supabase.from("receipts").select("id, order_id, table_session_id, series, number, status, pdf_url, is_test")
+      .eq("restaurant_id", restauranteId).in(columna, lote).order("id").range(inicio, fin)
+      .overrideTypes<FilaBoleta[], { merge: false }>();
+  const pedidoIds = filas.map((f) => f.id);
+  const sesionIds = filas.map((f) => f.table_session_id);
+  let pagos: FilaPago[];
+  let boletas: FilaBoleta[];
+  try {
+    const [pagosPedido, pagosSesion, boletasPedido, boletasSesion] = await Promise.all([
+      leerPorIds(pedidoIds, pagosDe("order_id")), leerPorIds(sesionIds, pagosDe("table_session_id")),
+      leerPorIds(pedidoIds, boletasDe("order_id")), leerPorIds(sesionIds, boletasDe("table_session_id")),
+    ]);
+    pagos = sinRepetidos([...pagosPedido, ...pagosSesion]);
+    boletas = sinRepetidos([...boletasPedido, ...boletasSesion]);
+  } catch (e) {
+    console.error("listarPedidosPeriodo", (e as { codigo?: string }).codigo ?? "ERROR");
+    throw new Error("No se pudieron cargar los pedidos.");
+  }
   return {
     recortado: todas.length > MAX_PEDIDOS_LISTA,
     pedidos: filas.map((f) => ({
@@ -116,8 +136,8 @@ export async function listarPedidosPeriodo(restauranteId: string, desde: string,
       unidades: f.order_items.reduce((suma, item) => suma + item.quantity, 0),
       sesionId: f.table_session_id,
     })),
-    pagos: (pagos.data ?? []).map((p) => ({ orderId: p.order_id, sesionId: p.table_session_id, metodo: p.method, estado: p.status })),
-    boletas: (boletas.data ?? []).map((b) => ({
+    pagos: pagos.map((p) => ({ orderId: p.order_id, sesionId: p.table_session_id, metodo: p.method, estado: p.status })),
+    boletas: boletas.map((b) => ({
       orderId: b.order_id, sesionId: b.table_session_id, serie: b.series, numero: b.number,
       estado: b.status, pdfUrl: b.pdf_url, prueba: b.is_test,
     })),

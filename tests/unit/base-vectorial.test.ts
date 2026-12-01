@@ -194,6 +194,26 @@ describe("indexarComentariosPendientes y buscarFragmentos", () => {
     expect(fragmento.embedding).toBe(vectorATexto(VECTOR_SIMULADO));
   });
 
+  it("revisión Sprint 12: un comentario que queda vacío se marca como omitido (solo su id) y no se vectoriza", async () => {
+    m.rpc.mockImplementation((nombre: string) => Promise.resolve(nombre === "comentarios_sin_indexar_ia"
+      ? { data: [
+          // Solo espacios «duros» (U+00A0): la base no los quita con btrim, la limpieza sí.
+          { rating_id: "vacio", comentario: "  ", service_stars: 4, waiter_stars: 4, fecha: "2026-11-22", nombres: [] },
+        ], error: null }
+      : { data: 1, error: null }));
+    expect(await indexarComentariosPendientes(RESTAURANTE)).toBe(0);
+    expect(m.rpc).toHaveBeenCalledWith("omitir_comentarios_ia", { p_restaurante: RESTAURANTE, p_ratings: ["vacio"] });
+    expect(m.rpc).not.toHaveBeenCalledWith("guardar_fragmentos_ia", expect.anything());
+    expect(JSON.stringify(m.rpc.mock.calls.find(([n]) => n === "omitir_comentarios_ia"))).not.toMatch(/ | /);
+  });
+
+  it("si no puede marcar los vacíos, avisa (no sigue en silencio)", async () => {
+    m.rpc.mockImplementation((nombre: string) => Promise.resolve(nombre === "comentarios_sin_indexar_ia"
+      ? { data: [{ rating_id: "vacio", comentario: " ", service_stars: 4, waiter_stars: 4, fecha: "2026-11-22", nombres: [] }], error: null }
+      : { data: null, error: { code: "42501" } }));
+    await expect(indexarComentariosPendientes(RESTAURANTE)).rejects.toThrow("No se pudieron marcar los comentarios vacíos.");
+  });
+
   it("busca siempre con el restaurante, la fuente, la cantidad y la similitud mínima", async () => {
     m.rpc.mockResolvedValue({ data: [{ ...FRAGMENTOS[0], similitud: "0.86" }], error: null });
     const r = await buscarFragmentos(RESTAURANTE, "REVIEW", vector(), 10, 0.7);

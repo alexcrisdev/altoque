@@ -44,8 +44,8 @@ function FormularioInvitar({ cerrar }: { cerrar: () => void }) {
   return (
     <form action={accion} className="grid gap-4 p-4" noValidate key={`${vuelta}-${estado.marca ?? 0}`}>
       <p className="text-sm text-texto-suave">
-        Si el correo aún no tiene cuenta, te damos un enlace para compartirle (por WhatsApp, por ejemplo). Si ya tiene
-        cuenta en AlToque, solo se agrega a tu equipo.
+        Te damos un enlace para compartirle (por WhatsApp, por ejemplo). Por ahora solo se pueden invitar correos que
+        aún no tienen cuenta en AlToque.
       </p>
       <label className="grid gap-1 text-sm font-semibold" data-tour="nombre-invitado">Nombre
         <input name="nombre" defaultValue={valores?.nombre} required minLength={NOMBRE_MIN} maxLength={NOMBRE_MAX} autoComplete="off"

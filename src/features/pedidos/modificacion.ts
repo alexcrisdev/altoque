@@ -61,6 +61,8 @@ export function mensajeErrorModificacion(codigo: string): string {
     ORDER_EMPTY: "El pedido debe conservar al menos un producto. Para quitar todos, cancélalo.",
     ORDER_NOT_FOUND: "No encontramos ese pedido.",
     ACCOUNT_CLOSED: "La cuenta de esta mesa ya se cerró: el pedido no se puede modificar.",
+    // US-164 (revisión Sprint 12): el trigger de líneas protege lo que cocina o salón ya procesó.
+    ORDER_PARTIALLY_PROCESSED: "Parte del pedido ya se preparó o entregó; no se puede modificar.",
   };
   return mensajes[codigo] ?? "No se pudo modificar el pedido. Intenta de nuevo.";
 }

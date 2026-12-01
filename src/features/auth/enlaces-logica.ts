@@ -58,11 +58,14 @@ export const VENTANA_CREAR_CONTRASENA_MS = 60 * 60 * 1000;
 type EntradaAmr = string | { method?: string; timestamp?: number };
 const METODOS_ENLACE = new Set(["otp", "invite", "recovery", "magiclink"]);
 
+// Sin la hora de entrada (amr como texto o sin `timestamp`) NO vale: si no, la ventana de 1 hora
+// no vencería nunca. No se usa `iat` como respaldo: cambia cada vez que se refresca el token.
 export function entroConEnlace(amr: readonly EntradaAmr[] | undefined, ahora = Date.now()): boolean {
   return (amr ?? []).some((entrada) => {
-    if (typeof entrada === "string") return METODOS_ENLACE.has(entrada);
+    if (typeof entrada === "string") return false;
     if (!entrada?.method || !METODOS_ENLACE.has(entrada.method)) return false;
-    if (typeof entrada.timestamp !== "number") return true;
-    return ahora - entrada.timestamp * 1000 <= VENTANA_CREAR_CONTRASENA_MS;
+    if (typeof entrada.timestamp !== "number" || !Number.isFinite(entrada.timestamp)) return false;
+    const transcurrido = ahora - entrada.timestamp * 1000;
+    return transcurrido >= 0 && transcurrido <= VENTANA_CREAR_CONTRASENA_MS;
   });
 }

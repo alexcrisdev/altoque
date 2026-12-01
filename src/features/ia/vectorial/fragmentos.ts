@@ -29,9 +29,17 @@ export async function indexarComentariosPendientes(restauranteId: string): Promi
     p_restaurante: restauranteId, p_limite: COMENTARIOS_POR_VEZ,
   });
   if (error) throw new Error("No se pudieron leer los comentarios pendientes.");
-  const pendientes = ((data ?? []) as ComentarioPendiente[])
-    .map((c) => ({ ...c, limpio: limpiarComentario(c.comentario, c.nombres ?? []) }))
-    .filter((c): c is ComentarioPendiente & { limpio: string } => c.limpio !== null);
+  const revisados = ((data ?? []) as ComentarioPendiente[])
+    .map((c) => ({ ...c, limpio: limpiarComentario(c.comentario, c.nombres ?? []) }));
+  const pendientes = revisados.filter((c): c is ComentarioPendiente & { limpio: string } => c.limpio !== null);
+
+  // Revisión Sprint 12: los que quedan vacíos sin datos personales se marcan como revisados (solo
+  // su id, nunca el texto). Si no, volvían en cada consulta y tapaban a los comentarios antiguos.
+  const vacios = revisados.filter((c) => c.limpio === null).map((c) => c.rating_id);
+  if (vacios.length) {
+    const omitidos = await supabase.rpc("omitir_comentarios_ia", { p_restaurante: restauranteId, p_ratings: vacios });
+    if (omitidos.error) throw new Error("No se pudieron marcar los comentarios vacíos.");
+  }
 
   let guardados = 0;
   for (let i = 0; i < pendientes.length; i += MAX_TEXTOS_EMBEBER) {

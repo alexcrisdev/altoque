@@ -223,4 +223,36 @@ describe.skipIf(!local)("US-166: n.º de operación único por restaurante (solo
     expect((await verificar(anon, captura.id, "COMPLETE", numero())).error).not.toBeNull();
     expect((await verificar(caja, captura.id, "COMPLETE", numero())).error).toBeNull();
   }, 60_000);
+
+  // Revisión Sprint 12: el verificador con IA pregunta con us166_operacion_usada (misma normalización que la base).
+  it("us166_operacion_usada: «1234-5678» guardado a mano = «12345678» y « 12 345 678 »; solo su restaurante", async () => {
+    const n = numero();
+    const cuenta = await crearCuenta(CEVICHERIA);
+    const pago = exigir(await admin.from("payments").insert({
+      restaurant_id: CEVICHERIA, table_session_id: cuenta.sesion, method: "YAPE", status: "PENDING", amount: 10,
+      reference: `${n.slice(0, 4)}-${n.slice(4)}`, idempotency_key: crypto.randomUUID(), created_by: usuarioCaja,
+    }).select("id").single<{ id: string }>()).id;
+    const usada = (cliente: SupabaseClient, numeroOperacion: string, restaurante = CEVICHERIA, excluir: string | null = null) =>
+      cliente.rpc("us166_operacion_usada", { p_restaurante: restaurante, p_numero: numeroOperacion, p_excluir: excluir });
+
+    for (const variante of [n, ` ${n.slice(0, 2)} ${n.slice(2, 5)} ${n.slice(5)} `, `${n.slice(0, 4)}-${n.slice(4)}`]) {
+      const r = await usada(caja, variante);
+      expect(r.error).toBeNull();
+      expect(r.data, variante).toBe(true);
+    }
+    expect((await usada(dueno, n)).data).toBe(true); // OWNER y ADMIN también (verifican pagos)
+    expect((await usada(adminDemo, n)).data).toBe(true);
+    expect((await usada(caja, n, CEVICHERIA, pago)).data).toBe(false); // el mismo pago no cuenta
+    expect((await usada(caja, numero())).data).toBe(false);
+
+    // Rechazado (FAILED) ya no bloquea.
+    expect((await admin.from("payments").update({ status: "FAILED" }).eq("id", pago)).error).toBeNull();
+    expect((await usada(caja, n)).data).toBe(false);
+
+    // Otros roles u otro restaurante: no pueden preguntar.
+    expect((await usada(mesero, n)).error?.message).toBe("FORBIDDEN");
+    expect((await usada(dueno2, n)).error?.message).toBe("FORBIDDEN");
+    expect((await usada(anon, n)).error).not.toBeNull();
+    expect((await usada(dueno2, n, POLLERIA)).data).toBe(false);
+  }, 60_000);
 });
