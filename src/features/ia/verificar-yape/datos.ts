@@ -35,20 +35,15 @@ export async function yapePendiente(restauranteId: string, pagoId: string): Prom
   return { montoCentimos: Math.round(Number(data.amount) * 100), referencia: (data.reference as string | null) ?? null };
 }
 
-/** ¿Ese n.º de operación ya está en OTRO pago Yape del restaurante? (no cuenta los rechazados). */
+/** ¿Ese n.º de operación ya está en OTRO pago Yape del restaurante? (no cuenta los rechazados).
+ * Compara normalizado como la base (sin espacios ni guiones, en mayúsculas): «1234-5678» = «12345678». */
 export async function operacionYaUsada(restauranteId: string, numeroOperacion: string, excluirPagoId?: string): Promise<boolean> {
   const supabase = await crearClienteServidor();
-  let consulta = supabase
-    .from("payments")
-    .select("id", { count: "exact", head: true })
-    .eq("restaurant_id", restauranteId)
-    .eq("method", "YAPE")
-    .eq("reference", numeroOperacion)
-    .neq("status", "FAILED");
-  if (excluirPagoId) consulta = consulta.neq("id", excluirPagoId);
-  const { count, error } = await consulta;
+  const { data, error } = await supabase.rpc("us166_operacion_usada", {
+    p_restaurante: restauranteId, p_numero: numeroOperacion, p_excluir: excluirPagoId ?? null,
+  });
   if (error) throw new Error("No se pudo revisar el n.º de operación.");
-  return (count ?? 0) > 0;
+  return data === true;
 }
 
 /** Titular del Yape del negocio (US-102), o null si no está guardado. */
