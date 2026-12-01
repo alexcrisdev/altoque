@@ -2,6 +2,7 @@
 
 import { obtenerSesion } from "../../auth/sesion";
 import { ROLES_POR_PANEL } from "../../auth/permisos";
+import { membresiaDelPanel } from "../../auth/membresias";
 import { esUuid } from "../../mesero/solicitud-asistida";
 import type { CuentaACobrar } from "../../pago-cierre/pago-logica";
 import { preguntarAClaude } from "../claude";
@@ -51,7 +52,7 @@ const fallo = (codigo: Extract<RespuestaVerificarYape, { ok: false }>["codigo"],
 /** Rol y restaurante salen de la SESIÓN, nunca del navegador. */
 async function membresiaCon(roles: readonly string[]) {
   const sesion = await obtenerSesion();
-  const membresia = sesion?.membresias.find((m) => roles.includes(m.rol));
+  const membresia = membresiaDelPanel(sesion, roles);
   return sesion && membresia ? { restauranteId: membresia.restaurantId, usuarioId: sesion.usuario.id } : null;
 }
 

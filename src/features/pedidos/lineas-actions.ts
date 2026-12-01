@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { obtenerSesion } from "../auth/sesion";
+import { membresiaDelPanel } from "../auth/membresias";
 import { ETIQUETA_LINEA, type EstadoLinea } from "./lineas-pedido";
 import { guardarEstadoLinea } from "./lineas-servidor";
 import { mensajeErrorEstado } from "./estados";
@@ -15,7 +16,7 @@ export async function cambiarEstadoLinea(pedidoId: string, lineaId: string, esta
   }
   const rol = estado === "DELIVERED" ? "WAITER" : "KITCHEN";
   const sesion = await obtenerSesion();
-  const membresia = sesion?.membresias.find((m) => m.rol === rol);
+  const membresia = membresiaDelPanel(sesion, [rol]);
   if (!membresia) return { ok: false as const, mensaje: mensajeErrorEstado("FORBIDDEN") };
   const { error } = await guardarEstadoLinea(membresia.restaurantId, pedidoId, lineaId, estado);
   if (error) {
