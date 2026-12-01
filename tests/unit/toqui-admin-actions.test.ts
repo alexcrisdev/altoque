@@ -3,13 +3,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // US-152: acción de Toqui del administrador. Sin Claude real ni base: todo simulado.
 vi.mock("server-only", () => ({}));
 
-const { obtenerSesion, obtenerFotoMetricas, reservarConsulta, anotarTokens, crear } = vi.hoisted(() => ({
-  obtenerSesion: vi.fn(), obtenerFotoMetricas: vi.fn(), reservarConsulta: vi.fn(), anotarTokens: vi.fn(), crear: vi.fn(),
+const { obtenerSesion, obtenerFotoMetricas, obtenerFotoPanel, reservarConsulta, anotarTokens, crear } = vi.hoisted(() => ({
+  obtenerSesion: vi.fn(), obtenerFotoMetricas: vi.fn(), obtenerFotoPanel: vi.fn(), reservarConsulta: vi.fn(), anotarTokens: vi.fn(), crear: vi.fn(),
 }));
 vi.mock("../../src/features/auth/sesion", () => ({ obtenerSesion }));
 
 const FOTO = { moneda: "S/", hoy: { periodo: "Hoy 27/11/2026 hasta las 15:40", ventas: { valor: 840.5 } } };
 vi.mock("../../src/features/ia/toqui-admin/foto", () => ({ obtenerFotoMetricas }));
+// US-170: foto del panel (carta, mesas, cuentas, equipo), también simulada.
+const PANEL = { moneda: "S/", horaLima: "01/12/2026 15:00", carta: { totalProductos: 12 } };
+vi.mock("../../src/features/ia/toqui-admin/panel", () => ({ obtenerFotoPanel }));
 
 vi.mock("../../src/features/ia/uso", () => ({ reservarConsulta, anotarTokens }));
 
@@ -51,6 +54,7 @@ beforeEach(() => {
   vi.stubEnv("ANTHROPIC_API_KEY", "sk-ant-clave-falsa-de-prueba");
   vi.stubEnv("IA_SIMULADA", "");
   obtenerFotoMetricas.mockResolvedValue(FOTO);
+  obtenerFotoPanel.mockResolvedValue(PANEL);
   reservarConsulta.mockResolvedValue({ resultado: "OK", usoId: 1 });
   anotarTokens.mockResolvedValue(undefined);
   crear.mockResolvedValue(respuestaClaude("Hoy vendiste S/ 840.50 hasta las 15:40."));
@@ -60,7 +64,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
-  for (const f of [obtenerSesion, obtenerFotoMetricas, reservarConsulta, anotarTokens, crear]) f.mockReset();
+  for (const f of [obtenerSesion, obtenerFotoMetricas, obtenerFotoPanel, reservarConsulta, anotarTokens, crear]) f.mockReset();
 });
 
 describe("preguntarAToquiAdmin: permisos", () => {
@@ -152,6 +156,42 @@ describe("preguntarAToquiAdmin: llamada a Claude", () => {
     vi.stubEnv("IA_SIMULADA", "1");
     obtenerSesion.mockResolvedValue(sesionCon("OWNER"));
     expect(await preguntarAToquiAdmin(PREGUNTA)).toMatchObject({ ok: true, simulada: true });
+    expect(crear).not.toHaveBeenCalled();
+  });
+});
+
+describe("preguntarAToquiAdmin: foto del panel (US-170)", () => {
+  it("una pregunta de la carta usa la foto del panel del restaurante de la sesión, no la de métricas", async () => {
+    obtenerSesion.mockResolvedValue(sesionCon("OWNER"));
+    crear.mockResolvedValue(respuestaClaude("Tienes 12 productos en la carta."));
+    const r = await preguntarAToquiAdmin([{ rol: "usuario", texto: "qué productos tengo creado" }]);
+    expect(r).toMatchObject({ ok: true, texto: "Tienes 12 productos en la carta." });
+    expect(obtenerFotoPanel).toHaveBeenCalledWith(RESTAURANTE);
+    expect(obtenerFotoMetricas).not.toHaveBeenCalled();
+    const enviado = crear.mock.calls[0][0].messages.at(-1).content;
+    expect(JSON.stringify(enviado)).toContain("FOTO DEL PANEL");
+    expect(reservarConsulta).toHaveBeenCalledWith({ restauranteId: RESTAURANTE, usuarioId: USUARIO, funcion: "toqui-admin" });
+  });
+
+  it("una pregunta de ventas sigue con la foto de métricas", async () => {
+    obtenerSesion.mockResolvedValue(sesionCon("ADMIN"));
+    await preguntarAToquiAdmin([{ rol: "usuario", texto: "¿Qué plato se vendió más esta semana?" }]);
+    expect(obtenerFotoMetricas).toHaveBeenCalledWith(RESTAURANTE);
+    expect(obtenerFotoPanel).not.toHaveBeenCalled();
+  });
+
+  it.each([["WAITER"], ["KITCHEN"], ["CASHIER"]])("%s no puede leer el panel con Toqui", async (rol) => {
+    obtenerSesion.mockResolvedValue(sesionCon(rol));
+    expect(await preguntarAToquiAdmin([{ rol: "usuario", texto: "¿Qué mesas están abiertas ahora?" }]))
+      .toEqual({ ok: false, codigo: "FORBIDDEN", motivo: MENSAJE_SIN_PERMISO });
+    expect(obtenerFotoPanel).not.toHaveBeenCalled();
+  });
+
+  it("si la foto del panel falla, responde «no disponible» sin llamar a Claude", async () => {
+    obtenerSesion.mockResolvedValue(sesionCon("OWNER"));
+    obtenerFotoPanel.mockRejectedValue(new Error("caída"));
+    expect(await preguntarAToquiAdmin([{ rol: "usuario", texto: "¿Cuántos meseros tengo?" }]))
+      .toEqual({ ok: false, motivo: MENSAJE_NO_DISPONIBLE });
     expect(crear).not.toHaveBeenCalled();
   });
 });

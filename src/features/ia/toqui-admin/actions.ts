@@ -14,12 +14,13 @@ import {
   SIMILITUD_MINIMA, type FuenteIA,
 } from "../vectorial/reglas";
 import { obtenerFotoMetricas } from "./foto";
+import { esPreguntaDelPanel } from "./panel-logica";
 import { leerTarjetas } from "../../dashboard/preferencias";
 import { tarjeta } from "../../dashboard/tarjetas";
 import { elegirTableroConClaude } from "../tablero/elegir-tablero";
 import { MENSAJE_SIN_PROPUESTA, modoTablero, propuestaPorClaves, textoPropuesta } from "../tablero/logica";
 import { INSTRUCCIONES_TOQUI_ADMIN } from "./instrucciones";
-import { armarMensajes, armarMensajesCon, MAX_TOKENS_TOQUI_ADMIN, MENSAJE_SIN_PERMISO, ultimosMensajes } from "./mensajes-logica";
+import { armarMensajes, armarMensajesCon, armarMensajesPanel, MAX_TOKENS_TOQUI_ADMIN, MENSAJE_SIN_PERMISO, ultimosMensajes } from "./mensajes-logica";
 
 // US-152: Toqui del administrador (métricas). US-153: también opiniones y manual (base vectorial).
 // Una sola llamada a Claude por pregunta.
@@ -71,16 +72,22 @@ export async function preguntarAToquiAdmin(mensajes: MensajeIA[]): Promise<Respu
 
   if (fuente !== "METRICAS") return responderConBaseVectorial(historial, fuente, uso);
 
+  // US-170: carta, stock, mesas, cuentas, pedidos en curso o equipo → foto del panel (solo lectura).
+  // Ventas, períodos y rankings siguen con la foto de métricas.
+  const delPanel = esPreguntaDelPanel(pregunta.texto);
   let fotoJson: string;
   try {
-    fotoJson = JSON.stringify(await obtenerFotoMetricas(membresia.restaurantId));
+    fotoJson = JSON.stringify(delPanel
+      // Carga perezosa: solo se trae cuando la pregunta es del panel.
+      ? await (await import("./panel")).obtenerFotoPanel(membresia.restaurantId)
+      : await obtenerFotoMetricas(membresia.restaurantId));
   } catch {
     return { ok: false, motivo: MENSAJE_NO_DISPONIBLE };
   }
 
   return preguntarAClaude({
     instrucciones: INSTRUCCIONES_TOQUI_ADMIN,
-    mensajes: armarMensajes(historial, fotoJson),
+    mensajes: delPanel ? armarMensajesPanel(historial, fotoJson) : armarMensajes(historial, fotoJson),
     maxTokens: MAX_TOKENS_TOQUI_ADMIN,
     esfuerzo: "low",
     uso: { ...uso, funcion: "toqui-admin" },

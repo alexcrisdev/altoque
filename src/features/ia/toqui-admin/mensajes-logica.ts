@@ -27,6 +27,11 @@ export function armarMensajes(mensajes: MensajeIA[], fotoJson: string): MensajeI
   return armarMensajesCon(mensajes, (pregunta) => `FOTO DE MÉTRICAS (calculada por la base):\n${fotoJson}\n\nPREGUNTA: ${pregunta}`);
 }
 
+/** US-170: igual que armarMensajes, pero con la foto del panel (carta, mesas, cuentas, equipo). */
+export function armarMensajesPanel(mensajes: MensajeIA[], fotoJson: string): MensajeIA[] {
+  return armarMensajesCon(mensajes, (pregunta) => `FOTO DEL PANEL (leída de la base, solo lectura):\n${fotoJson}\n\nPREGUNTA: ${pregunta}`);
+}
+
 /**
  * US-153: igual que armarMensajes, pero la última pregunta la arma quien llama (por ejemplo,
  * con los comentarios o el manual que encontró la base vectorial).
