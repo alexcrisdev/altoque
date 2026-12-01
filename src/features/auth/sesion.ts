@@ -8,6 +8,9 @@ import { ROLES_POR_PANEL, tieneAlgunoDeLosRoles } from "./permisos";
 import { registrarAccesoDenegado } from "./registro-accesos";
 import { membresiaDelPanel, ordenarMembresias } from "./membresias";
 
+// `desde`: fecha de la membresía (opcional para no romper sesiones armadas en pruebas).
+type MembresiaSesion = { restaurantId: string; branchId: string | null; rol: Rol; desde?: string | null };
+
 // US-106 (Fase C): la sesión se consulta una sola vez por carga de página. `cache` de
 // React guarda el resultado durante la petición: menú, página y acciones que se llaman
 // al armarla comparten la misma consulta (usuario + membresías).
@@ -22,7 +25,7 @@ export const obtenerSesion = cache(async function obtenerSesion() {
     .eq("user_id", user.id)
     .eq("active", true);
   if (error) throw new Error("No se pudo verificar el acceso");
-  const membresias = (data ?? []).flatMap((m) => {
+  const membresias = (data ?? []).flatMap((m): MembresiaSesion[] => {
     const relacion = m.roles as unknown as { code: Rol } | { code: Rol }[] | null;
     const rol = Array.isArray(relacion) ? relacion[0]?.code : relacion?.code;
     return rol ? [{ restaurantId: m.restaurant_id, branchId: m.branch_id, rol, desde: m.created_at as string | null }] : [];
