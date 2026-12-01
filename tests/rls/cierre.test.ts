@@ -67,7 +67,8 @@ beforeAll(async () => {
 
   const [mesas, productos, abiertas] = await Promise.all([
     mesero.from("dining_tables").select("id, branch_id").eq("restaurant_id", restaurantId).eq("active", true).order("number"),
-    mesero.from("products").select("id, price").eq("restaurant_id", restaurantId).eq("active", true).eq("available", true)
+    // El pedido de prueba necesita pasar por cocina.
+    mesero.from("products").select("id, price").eq("restaurant_id", restaurantId).eq("active", true).eq("available", true).eq("requires_preparation", true)
       .order("price").limit(1),
     mesero.from("table_sessions").select("dining_table_id").eq("restaurant_id", restaurantId).is("closed_at", null),
   ]);

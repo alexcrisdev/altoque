@@ -4,6 +4,7 @@ import { leerAlergia, type FilaAlergia } from "../pedidos/alergias";
 import { crearClienteServidor } from "../../lib/supabase/server";
 import { ESTADOS_ACTIVOS, type EstadoPedido } from "../pedidos/estados";
 import type { Modalidad } from "../pedidos/modalidad";
+import { leerLineaPedido, type FilaLineaPedido, type LineaPedido } from "../pedidos/lineas-pedido";
 
 export type PedidoActivo = {
   alergia?: AlergiaPedido | null;
@@ -17,6 +18,8 @@ export type PedidoActivo = {
   mesaNumero: number | null;
   nombreCliente: string | null;
   asistido: boolean;
+  lineas?: LineaPedido[];
+  lineasActualizadasEn?: string;
 };
 
 type FilaPedido = FilaAlergia & {
@@ -31,16 +34,21 @@ type FilaPedido = FilaAlergia & {
   dining_tables: { number: number } | null;
   customer_name: string | null;
   source: "QR" | "WAITER";
+  order_items?: FilaLineaPedido[];
 };
 
-export async function listarPedidosActivos(restauranteId: string): Promise<PedidoActivo[]> {
+const CAMPOS = "id, order_number, daily_number, created_at, status, ready_at, modality, dining_table_id, dining_tables(number), customer_name, allergy_answer, allergens, allergy_note, source";
+
+export async function listarPedidosActivos(restauranteId: string, incluirLineas = false): Promise<PedidoActivo[]> {
   const supabase = await crearClienteServidor();
-  const { data, error } = await supabase.from("orders")
-    .select("id, order_number, daily_number, created_at, status, ready_at, modality, dining_table_id, dining_tables(number), customer_name, allergy_answer, allergens, allergy_note, source")
+  const consultar = (campos: string) => supabase.from("orders")
+    .select(campos)
     .eq("restaurant_id", restauranteId)
     .in("status", ESTADOS_ACTIVOS)
     .order("created_at", { ascending: true })
     .overrideTypes<FilaPedido[], { merge: false }>();
+  const ampliado = await consultar(incluirLineas ? `${CAMPOS}, order_items(id, product_name, quantity, status, ready_at)` : CAMPOS);
+  const { data, error } = ampliado.error?.code === "42703" ? await consultar(CAMPOS) : ampliado;
 
   if (error) {
     console.error("listarPedidosActivos", error.code);
@@ -59,5 +67,7 @@ export async function listarPedidosActivos(restauranteId: string): Promise<Pedid
     mesaNumero: fila.dining_tables?.number ?? null,
     nombreCliente: fila.customer_name,
     asistido: fila.source === "WAITER",
+    ...(fila.modality === "DINE_IN" && fila.order_items && fila.order_items.length >= 2
+      ? { lineas: fila.order_items.map(leerLineaPedido) } : {}),
   }));
 }

@@ -168,4 +168,42 @@ describe.skipIf(!esLocal)("US-150: pago en caja en Supabase local", () => {
     expect((await registrarEleccion(pedido, true)).error?.message).toBe("PAYMENT_IN_PROGRESS");
     expect((await leer(pedido)).status).toBe("PENDING");
   });
+
+  it("US-163: mesero y caja coinciden con saldo pendiente, pago en curso y pago confirmado", async () => {
+    const crearSesion = async (email: string) => {
+      const cliente = createClient(url!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, { auth: { persistSession: false } });
+      const acceso = await servicio.auth.admin.generateLink({ type: "magiclink", email });
+      if (acceso.error) throw acceso.error;
+      datos(await cliente.auth.verifyOtp({ type: "email", token_hash: acceso.data.properties.hashed_token }));
+      return cliente;
+    };
+    const mesero = await crearSesion("mesero@demo.altoque.pe");
+    const dueno = await crearSesion("dueno@demo.altoque.pe");
+    const qr = await crearQr(163);
+    const pedido = await pedir(qr);
+    datos(await registrarEleccion(pedido, true));
+    const numero = (await leer(pedido)).daily_number;
+    const listaMesero = async () => datos(await mesero.rpc("listar_solicitudes_pago_mesero", { p_restaurante: restaurante }))
+      .filter((fila: { mesa_sesion_id: string }) => fila.mesa_sesion_id === qr.sesion);
+    const listaCaja = async () => datos(await caja.rpc("listar_pedidos_pago_en_caja", { p_restaurante: restaurante, p_pedido: pedido.id }));
+    expect(await listaCaja()).toHaveLength(1);
+    expect(await listaMesero()).toMatchObject([{ mesa_sesion_id: qr.sesion, mesa_numero: 163, numero }]);
+
+    const pago = datos(await caja.rpc("registrar_pago", {
+      p_pedido_id: null, p_sesion_id: qr.sesion, p_monto: 10, p_recibido: null, p_aprobado: null,
+      p_metodo: "YAPE", p_referencia: "US163-YAPE", p_clave: randomUUID(),
+    }).single<{ pago_id: string; estado: string }>());
+    expect(pago.estado).toBe("PENDING");
+    expect(await listaCaja()).toEqual([]);
+    expect(await listaMesero()).toEqual([]);
+
+    validar(await dueno.rpc("verificar_pago", { p_pago_id: pago.pago_id, p_confirmar: true }));
+    expect(await listaCaja()).toEqual([]);
+    expect(await listaMesero()).toEqual([]);
+    const otroRestaurante = datos(await servicio.from("restaurants").select("id")
+      .eq("slug", "polleria-demo").single<{ id: string }>()).id;
+    expect((await mesero.rpc("listar_solicitudes_pago_mesero", { p_restaurante: otroRestaurante })).error?.message).toContain("FORBIDDEN");
+    expect((await caja.rpc("listar_solicitudes_pago_mesero", { p_restaurante: restaurante })).error?.message).toContain("FORBIDDEN");
+    expect((await anonimo.rpc("listar_solicitudes_pago_mesero", { p_restaurante: restaurante })).error).not.toBeNull();
+  });
 });

@@ -6,6 +6,10 @@ import { crearClienteServidor } from "@/lib/supabase/server";
 import type { Panel, Rol } from "./permisos";
 import { ROLES_POR_PANEL, tieneAlgunoDeLosRoles } from "./permisos";
 import { registrarAccesoDenegado } from "./registro-accesos";
+import { membresiaDelPanel, ordenarMembresias } from "./membresias";
+
+// `desde`: fecha de la membresía (opcional para no romper sesiones armadas en pruebas).
+type MembresiaSesion = { restaurantId: string; branchId: string | null; rol: Rol; desde?: string | null };
 
 // US-106 (Fase C): la sesión se consulta una sola vez por carga de página. `cache` de
 // React guarda el resultado durante la petición: menú, página y acciones que se llaman
@@ -17,16 +21,17 @@ export const obtenerSesion = cache(async function obtenerSesion() {
   if (!user) return null;
   const { data, error } = await supabase
     .from("staff_memberships")
-    .select("restaurant_id, branch_id, roles(code)")
+    .select("restaurant_id, branch_id, created_at, roles(code)")
     .eq("user_id", user.id)
     .eq("active", true);
   if (error) throw new Error("No se pudo verificar el acceso");
-  const membresias = (data ?? []).flatMap((m) => {
+  const membresias = (data ?? []).flatMap((m): MembresiaSesion[] => {
     const relacion = m.roles as unknown as { code: Rol } | { code: Rol }[] | null;
     const rol = Array.isArray(relacion) ? relacion[0]?.code : relacion?.code;
-    return rol ? [{ restaurantId: m.restaurant_id, branchId: m.branch_id, rol }] : [];
+    return rol ? [{ restaurantId: m.restaurant_id, branchId: m.branch_id, rol, desde: m.created_at as string | null }] : [];
   });
-  return { usuario: user, membresias };
+  // Siempre en el mismo orden (la más antigua primero): cualquier `.find` elige igual en cada carga.
+  return { usuario: user, membresias: ordenarMembresias(membresias) };
 });
 
 export async function requerirRol(permitidos: readonly Rol[]) {
@@ -45,7 +50,7 @@ export async function requerirRol(permitidos: readonly Rol[]) {
 export async function requerirPanel(panel: Panel) {
   const permitidos = ROLES_POR_PANEL[panel];
   const sesion = await requerirRol(permitidos);
-  const membresia = sesion.membresias.find((m) => permitidos.includes(m.rol))!;
+  const membresia = membresiaDelPanel(sesion, permitidos)!;
   const roles = sesion.membresias
     .filter((m) => m.restaurantId === membresia.restaurantId && permitidos.includes(m.rol))
     .map((m) => m.rol);

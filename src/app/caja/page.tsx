@@ -3,18 +3,19 @@ import { prepararPlano } from "@/features/plano-mesas/preparar-plano";
 import { obtenerSalonesCaja } from "@/features/plano-mesas/actions";
 import Link from "next/link";
 import { Suspense } from "react";
-import { cerrarSesion } from "@/features/auth/actions";
 import { requerirPanel } from "@/features/auth/sesion";
 import { formatearPrecio } from "@/features/carta/formato";
 import { obtenerPanelCaja } from "@/features/pago-cierre/panel-actions";
 import { ActualizacionAutomatica } from "@/components/actualizacion-automatica";
-import { Boton, EncabezadoPantalla, Insignia, MensajeEstado } from "@/components/ui";
+import { EncabezadoPantalla, Insignia, MensajeEstado } from "@/components/ui";
 import { PanelCapturas } from "@/features/pago-cierre/panel-capturas";
 import { TotalBilletera } from "@/features/pago-cierre/total-billetera";
 import { listarDevolucionesPendientes } from "@/features/pago-cierre/devoluciones";
 import { DevolucionesPendientes } from "@/features/pago-cierre/devoluciones-vista";
 import { obtenerPedidosPagoCajaAction } from "@/features/pago-cierre/pago-en-caja-actions";
 import { etiquetaNumeroDia } from "@/features/pedidos/numero-dia";
+import { obtenerCuadreDia } from "@/features/cuadre-caja/cuadre";
+import { CuadreDelDia } from "@/features/cuadre-caja/cuadre-dia";
 
 const soles = (centimos: number) => formatearPrecio(centimos / 100);
 
@@ -27,11 +28,12 @@ async function CajaPanel({ searchParams }: Pick<PageProps<"/caja">, "searchParam
   const devoluciones = await listarDevolucionesPendientes(restauranteId);
   const salones = anterior ? [] : await obtenerSalonesCaja();
   const mesasOcupadas = mesas.filter((mesa) => mesa.sesion).length;
+  // US-167: si el cuadre falla, el resto de la caja funciona igual.
+  const cuadre = await obtenerCuadreDia(restauranteId).catch(() => null);
 
   return (
     <main id="contenido-principal" className="mx-auto w-full max-w-3xl px-4 py-6 sm:px-6">
-      <EncabezadoPantalla titulo="Caja" subtitulo="Cobra con claridad y consulta la ocupación del salón."
-        acciones={<form action={cerrarSesion}><Boton variante="secundario" type="submit" className="boton-cerrar-sesion">Cerrar sesión</Boton></form>} />
+      <EncabezadoPantalla titulo="Caja" subtitulo="Cobra con claridad y consulta la ocupación del salón." />
       <ActualizacionAutomatica segundos={10} />
       <div className={`mt-5 grid items-start gap-4 ${puedeVerificar ? "lg:grid-cols-2" : ""}`}>
         {puedeVerificar && <div className="rounded-2xl border border-borde bg-superficie p-5 [&>section]:mt-0"><PanelCapturas restauranteId={restauranteId} /></div>}
@@ -107,6 +109,12 @@ async function CajaPanel({ searchParams }: Pick<PageProps<"/caja">, "searchParam
           </ul>
         )}
       </section>
+
+      {cuadre ? <CuadreDelDia inicial={cuadre} /> : (
+        <p role="status" className="rounded-2xl border border-borde bg-superficie p-5 text-sm text-texto-suave">
+          No se pudo calcular el cuadre del día. Se intentará de nuevo al actualizar.
+        </p>
+      )}
 
       <section aria-labelledby="caja-mesas" className="min-w-0 rounded-2xl border border-borde bg-superficie p-5 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-2"><h2 id="caja-mesas" className="text-xl font-semibold">Mesas</h2><Insignia tono="neutro">{mesasOcupadas} {mesasOcupadas === 1 ? "ocupada" : "ocupadas"}</Insignia></div>

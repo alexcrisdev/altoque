@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { REDIRECCIONES_ADMIN } from "./src/lib/redirecciones-admin";
 
 // US-029: cabeceras de seguridad en todas las respuestas.
 // HTTPS (Strict-Transport-Security) ya lo agrega Vercel.
@@ -9,10 +10,22 @@ const cabecerasSeguridad = [
   { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
 ];
 
+const RUTAS_CON_MICROFONO = ["/cocina", "/mesero/pedido"];
+
 const nextConfig: NextConfig = {
   cacheComponents: true,
   async headers() {
-    return [{ source: "/:path*", headers: cabecerasSeguridad }];
+    return [
+      { source: "/:path*", headers: cabecerasSeguridad },
+      ...RUTAS_CON_MICROFONO.map((source) => ({
+        source,
+        headers: [{ key: "Permissions-Policy", value: "camera=(), microphone=(self), geolocation=()" }],
+      })),
+    ];
+  },
+  // US-157: rutas viejas del admin → su pestaña nueva.
+  async redirects() {
+    return REDIRECCIONES_ADMIN;
   },
   partialPrefetching: true,
   turbopack: {

@@ -7,6 +7,7 @@ import { estadoQrAdmin } from "@/features/acceso-qr/imagen-qr";
 import { listarMostradores } from "@/features/acceso-qr/mostrador";
 import { listarMesasConSesion } from "@/features/mesero/sesiones";
 import { listarCuentasAbiertas } from "@/features/pago-cierre/cuentas";
+import { obtenerConfigParaLlevar } from "@/features/pedidos/para-llevar";
 import { requerirCaja } from "@/features/pago-cierre/acceso-caja";
 import { guardarPlanoMesas, listarMesasDelPlano, type ResultadoPlano } from "./mesas-del-plano";
 import { prepararPlano } from "./preparar-plano";
@@ -39,15 +40,16 @@ export async function guardarPlanoMesasAction(
 export async function obtenerPanelMesasAdmin(conPlano: boolean) {
   const sesion = await requerirRol(["OWNER", "ADMIN"]);
   const restauranteId = sesion.membresias.find(m => m.rol === "OWNER" || m.rol === "ADMIN")!.restaurantId;
-  const [mesasBase, locales, mostradoresBase, plano] = await Promise.all([
+  const [mesasBase, locales, mostradoresBase, plano, paraLlevar] = await Promise.all([
     listarMesas(restauranteId), listarLocales(restauranteId), listarMostradores(restauranteId),
     conPlano ? Promise.all([
       listarMesasDelPlano(restauranteId), listarMesasConSesion(restauranteId), listarCuentasAbiertas(restauranteId),
     ]).then(([mesas, sesiones, cuentas]) => prepararPlano(mesas, sesiones, cuentas)) : [],
+    obtenerConfigParaLlevar(restauranteId), // US-157: «Más opciones» del mostrador
   ]);
   const [mesas, mostradores] = await Promise.all([
     Promise.all(mesasBase.map(async ({ qrActivo, ...mesa }) => ({ ...mesa, qr: await estadoQrAdmin(qrActivo) }))),
     Promise.all(mostradoresBase.map(async ({ qrActivo, ...mostrador }) => ({ ...mostrador, qr: await estadoQrAdmin(qrActivo) }))),
   ]);
-  return { restauranteId, locales, mesas, mostradores, plano };
+  return { restauranteId, locales, mesas, mostradores, plano, paraLlevar };
 }

@@ -59,6 +59,7 @@ export function QrGuardado(props: Props) {
         <a
           href={props.imagen}
           download={`qr-${nombreArchivoQr(props.etiqueta)}.png`}
+          data-tour="descargar-qr"
           className={clasesBoton("primario", "md")}
         >
           Descargar PNG

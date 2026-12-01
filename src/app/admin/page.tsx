@@ -1,91 +1,75 @@
 import { Suspense } from "react";
-import {
-  Boton,
-  EncabezadoPantalla,
-  MensajeEstado,
-  Tarjeta,
-} from "@/components/ui";
-import { cerrarSesion } from "@/features/auth/actions";
-import { requerirRol } from "@/features/auth/sesion";
+import { BotonEnlace, EncabezadoPantalla, MensajeEstado } from "@/components/ui";
 import { ActualizacionAutomatica } from "@/components/actualizacion-automatica";
-import { consultarPanelVivoAction } from "@/features/dashboard/panel-vivo-actions";
-import { PanelVivoVista } from "@/features/dashboard/panel-vivo-vista";
-import { consultarPrediccionMananaAction } from "@/features/dashboard/prediccion-actions";
-import { TarjetaPrediccion } from "@/features/dashboard/tarjeta-prediccion";
-import { consultarActividadDiaAction } from "@/features/dashboard/actividad-actions";
-import { ActividadVista } from "@/features/dashboard/actividad-vista";
+import { consultarDashboard, type ConsultaDashboard } from "@/features/dashboard/dashboard-consultas";
+import { textoAlcance } from "@/features/dashboard/periodo-logica";
+import { PersonalizarDashboard } from "@/features/dashboard/vista/personalizar";
+import { SelectorPeriodo } from "@/features/dashboard/vista/selector-periodo";
+import { TarjetasDashboard } from "@/features/dashboard/vista/tarjetas-dashboard";
+import { AlcancePeriodo, ContenidoPeriodo, ZonaPeriodo } from "@/features/dashboard/vista/zona-periodo";
+import "@/features/dashboard/vista/dashboard.css";
 
-async function AdminPanel() {
-  await requerirRol(["OWNER", "ADMIN"]);
-  // US-099: panel en vivo + «Prepara mañana» (US-090) + actividad del día, en paralelo.
-  const [resultado, prediccion, actividad] = await Promise.all([
-    consultarPanelVivoAction(),
-    consultarPrediccionMananaAction(),
-    consultarActividadDiaAction(),
-  ]);
+// US-155: Dashboard único. Une «Resumen» (US-099) y «Reportes»: período Hoy (en vivo), 7 días,
+// 30 días o fechas (en la URL), 5 indicadores con ▲▼, gráfico con el pico, platos, pagos,
+// alertas y el resumen de IA arriba. /admin/reportes redirige aquí (src/lib/redirecciones-admin.ts).
+// Personalizable: cada dueño o admin elige qué tarjetas ve y en qué orden (⚙ Personalizar o Toqui);
+// solo se consulta lo de las tarjetas visibles.
+
+async function Dashboard({ searchParams }: Pick<PageProps<"/admin">, "searchParams">) {
+  const parametros = await searchParams;
+  const consulta: Promise<ConsultaDashboard> = consultarDashboard(parametros);
+  const c = await consulta;
+  const csv = c.ok && c.esDueno
+    ? `/api/admin/reportes/ventas?desde=${c.periodo.desde}&hasta=${c.periodo.hasta}`
+    : null;
 
   return (
-    <main id="contenido-principal" className="mx-auto w-full max-w-6xl space-y-4 px-4 py-6 sm:px-6">
-      <EncabezadoPantalla
-        titulo="Panel administrador"
-        subtitulo="La jornada en vivo, la actividad y los próximos pasos de tu restaurante."
-        acciones={
-          <form action={cerrarSesion}>
-            <Boton type="submit" variante="secundario" className="boton-cerrar-sesion">
-              Cerrar sesión
-            </Boton>
-          </form>
-        }
-      />
+    <>
+      <div data-tour="pantalla-dashboard">
+        <EncabezadoPantalla
+          titulo="Dashboard"
+          subtitulo="Ventas, pedidos y reportes de tu restaurante en un solo lugar."
+          acciones={csv && <BotonEnlace href={csv} variante="secundario" data-ayuda="descargar-csv">Descargar CSV</BotonEnlace>}
+        />
+      </div>
 
-      <section aria-labelledby="panel-vivo-titulo" className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 id="panel-vivo-titulo" className="text-xl font-bold">
-            Hoy en tu restaurante
-          </h2>
-          <span className="inline-flex items-center gap-2 rounded-full bg-exito-fondo px-3 py-1 text-sm font-semibold text-exito-texto">
-            <span aria-hidden="true" className="h-2 w-2 rounded-full bg-exito-texto" />
-            En vivo
-          </span>
+      <ZonaPeriodo>
+      <section aria-label="Período" className="space-y-2">
+        <div className="flex flex-wrap items-start gap-3">
+          <div className="min-w-0 flex-1">
+            <SelectorPeriodo
+              tipo={c.ok ? c.periodo.tipo : null}
+              desde={c.ok ? c.periodo.desde : c.desde}
+              hasta={c.ok ? c.periodo.hasta : c.hasta}
+              hoy={c.ok ? c.periodo.hoy : c.hoy}
+            />
+          </div>
+          <PersonalizarDashboard tarjetas={c.tarjetas} enHoy={c.ok && c.periodo.tipo === "hoy"} />
         </div>
-        <ActualizacionAutomatica segundos={20} />
-        {resultado.ok ? (
-          <PanelVivoVista panel={resultado.panel} />
-        ) : (
-          <MensajeEstado tipo="error" titulo={resultado.mensaje} />
-        )}
+        <AlcancePeriodo texto={c.ok ? textoAlcance(c.periodo) : ""} />
       </section>
 
-      <Tarjeta>
-        <TarjetaPrediccion resultado={prediccion} />
-      </Tarjeta>
-
-      <details className="ayuda-discreta actividad-desplegable">
-        <summary>Ver actividad y tiempos</summary>
-        <section aria-labelledby="actividad-titulo" className="space-y-3">
-        <h2 id="actividad-titulo" className="text-xl font-bold">
-          Actividad y tiempos
-        </h2>
-        <ActividadVista resultado={actividad} />
-        </section>
-      </details>
-    </main>
+      <ContenidoPeriodo>
+      {!c.ok ? (
+        <MensajeEstado tipo="error" titulo="Revisa las fechas" descripcion={c.error} />
+      ) : (
+        <>
+          {c.periodo.tipo === "hoy" && <ActualizacionAutomatica segundos={20} />}
+          <TarjetasDashboard c={c} consulta={consulta} />
+        </>
+      )}
+      </ContenidoPeriodo>
+      </ZonaPeriodo>
+    </>
   );
 }
 
-export default function AdminPage() {
+export default function AdminPage({ searchParams }: PageProps<"/admin">) {
   return (
-    <Suspense
-      fallback={
-        <main id="contenido-principal" className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6">
-          <MensajeEstado
-            tipo="cargando"
-            titulo="Cargando panel…"
-          />
-        </main>
-      }
-    >
-      <AdminPanel />
-    </Suspense>
+    <main id="contenido-principal" className="dashboard-unico mx-auto w-full max-w-6xl space-y-4 px-4 py-6 sm:px-6">
+      <Suspense fallback={<MensajeEstado tipo="cargando" titulo="Cargando Dashboard…" />}>
+        <Dashboard searchParams={searchParams} />
+      </Suspense>
+    </main>
   );
 }

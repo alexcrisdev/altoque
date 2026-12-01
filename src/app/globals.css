@@ -221,6 +221,7 @@ body {
 .navegacion-oscura .enlace-panel, .navegacion-oscura .text-texto-suave { color: var(--kds-texto-suave); }
 .navegacion-oscura .enlace-panel:hover, .navegacion-oscura .enlace-panel[aria-current="page"] { background: var(--kds-superficie); color: var(--kds-texto); }
 .navegacion-oscura :focus-visible { outline-color: var(--kds-texto); }
+.cerrar-sesion-panel { flex-shrink: 0; }
 .area-gestion > main { max-width: 1280px; }
 .area-gestion > main.vista-configuracion { max-width: 900px; }
 .area-caja > main { max-width: 1200px; }
@@ -235,6 +236,9 @@ body {
 
 @media (max-width: 639px) {
   .navegacion-panel nav { flex-basis: 100%; }
+  /* «Cerrar sesión» sube a la fila del logo (a la derecha); las pestañas van debajo. */
+  .navegacion-interior > .cerrar-sesion-panel { order: 1; }
+  .navegacion-interior > nav { order: 2; }
   .area-gestion > main, .area-caja > main { padding-left: 1rem; padding-right: 1rem; }
   .superficie-formulario { padding: 1rem; }
 }
@@ -264,4 +268,30 @@ body {
 .detalle-pedido > ul > li > span:last-child { flex-shrink: 0; font-variant-numeric: tabular-nums; }
 @media (forced-colors: active) {
   .enlace-panel[aria-current="page"] { text-decoration: underline; text-underline-offset: .25em; }
+}
+
+/* US-157: panel lateral (components/ui/panel-lateral.tsx). En celular ocupa toda la pantalla. */
+.panel-lateral {
+  margin: 0 0 0 auto; width: min(32rem, 100vw); max-width: 100vw; height: 100dvh; max-height: 100dvh;
+  padding: 0; border: 0; border-left: 1px solid var(--color-borde);
+  background: var(--color-superficie); color: var(--color-texto);
+}
+.panel-lateral[open] { display: flex; flex-direction: column; }
+.panel-lateral::backdrop { background: rgb(16 46 70 / .45); }
+.panel-lateral-cuerpo { min-height: 0; flex: 1; overflow-y: auto; padding: 1rem; }
+.panel-lateral-cuerpo .grid > * { min-width: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  .panel-lateral[open] { animation: entrar-panel .2s ease-out; }
+  @keyframes entrar-panel { from { transform: translateX(2rem); opacity: 0; } }
+}
+/* US-155: variante «hoja inferior» del panel lateral en celular (PanelLateral hojaEnMovil). */
+@media (max-width: 639px) {
+  .panel-lateral[data-hoja-movil] {
+    margin: auto 0 0; width: 100vw; height: auto; max-height: 85dvh;
+    border-left: 0; border-top: 1px solid var(--color-borde); border-radius: 1.25rem 1.25rem 0 0;
+  }
+}
+@media (max-width: 639px) and (prefers-reduced-motion: no-preference) {
+  .panel-lateral[data-hoja-movil][open] { animation: subir-hoja .2s ease-out; }
+  @keyframes subir-hoja { from { transform: translateY(2rem); opacity: 0; } }
 }

@@ -39,13 +39,20 @@ export default defineConfig({
     baseURL,
     ...devices["Desktop Chrome"],
     trace: process.env.CI ? "off" : "retain-on-failure",
+    // US-154: las pruebas empiezan con la bienvenida de Toqui ya vista (su globo no tapa botones).
+    // tutoriales-toqui.spec.ts la prueba con un navegador limpio.
+    storageState: {
+      cookies: [],
+      origins: [{ origin: new URL(baseURL).origin, localStorage: [{ name: "altoque:guia:admin:bienvenida", value: "vista" }] }],
+    },
     screenshot: "only-on-failure",
   },
   projects: [{ name: "chromium", use: { browserName: "chromium" } }],
   webServer: process.env.E2E_BASE_URL ? undefined : {
     command: "npm run start",
     url: baseURL,
-    env: claveServidor ? { SUPABASE_SERVICE_ROLE_KEY: claveServidor } : undefined,
+    // US-151: la IA va en modo simulado aunque .env.local tenga ANTHROPIC_API_KEY.
+    env: { IA_SIMULADA: "1", ...(claveServidor ? { SUPABASE_SERVICE_ROLE_KEY: claveServidor } : {}) },
     reuseExistingServer: false,
     timeout: 120_000,
   },

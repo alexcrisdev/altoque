@@ -55,6 +55,9 @@ insert into public.products (restaurant_id, category_id, name, description, pric
   ('10000000-0000-0000-0000-000000000001', '40000000-0000-0000-0000-000000000003', 'Chicha morada',        'Jarra de 1 litro',                          12.00, true),
   ('10000000-0000-0000-0000-000000000001', '40000000-0000-0000-0000-000000000003', 'Inca Kola 500 ml',     null,                                         6.00, true);
 
+update public.products set requires_preparation = false
+where restaurant_id = '10000000-0000-0000-0000-000000000001' and name = 'Inca Kola 500 ml';
+
 -- Segundo restaurante para pruebas negativas de acceso entre restaurantes.
 insert into public.restaurants (id, name, slug) values
   ('10000000-0000-0000-0000-000000000002', 'Pollería Demo', 'polleria-demo');

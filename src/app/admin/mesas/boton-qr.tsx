@@ -52,6 +52,7 @@ export function BotonQr({
 
         <Boton
           type="submit"
+          data-tour="generar-qr"
           variante="secundario"
           disabled={pendiente}
           onClick={(evento) => {
@@ -100,6 +101,7 @@ export function BotonQr({
           <a
             href={resultado.imagen}
             download={`qr-${nombreArchivo(resultado.etiqueta)}.png`}
+            data-tour="descargar-qr"
             className={clasesBoton("primario", "md")}
           >
             Descargar para imprimir

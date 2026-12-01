@@ -36,7 +36,7 @@ export async function entregarPropio(pedido: EntornoPedido) {
   }
   const mesero = await pedido.staff("mesero");
   await mesero.goto(`/mesero/pedidos/${p.id}`);
-  await mesero.getByRole("button", { name: "Confirmar entrega", exact: true }).click();
+  await mesero.getByRole("button", { name: /^(Confirmar entrega|Entregar todo)$/ }).click();
   await expect.poll(async () => (await cuentaPropia(pedido)).status).toBe("DELIVERED");
 }
 

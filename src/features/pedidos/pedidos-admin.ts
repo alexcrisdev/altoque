@@ -2,6 +2,8 @@ import "server-only";
 import { crearClienteServidor } from "@/lib/supabase/server";
 import type { Modalidad } from "./modalidad";
 import type { EstadoPedido } from "./estados";
+import type { BoletaPedido, PagoPedido, PedidoBase } from "./pedidos-lista-logica";
+import { leerPorIds, sinRepetidos, type PaginaPorIds } from "./lectura-por-lotes";
 
 export type PedidoAdmin = {
   id: string;
@@ -60,75 +62,99 @@ export async function obtenerDetallePedido(restauranteId: string, pedidoId: stri
   };
 }
 
-export async function listarPedidosAdmin(restauranteId: string): Promise<PedidoAdmin[]> {
+/** US-157: tope de pedidos que trae la lista (el período «30 días» de un restaurante con mucho movimiento). */
+export const MAX_PEDIDOS_LISTA = 500;
+
+/**
+ * US-157: pedidos del período con sus pagos y su boleta, filtrados SIEMPRE por el restaurante de la
+ * sesión (y por RLS: receipts solo la leen caja, dueño y admin).
+ * Revisión Sprint 12: pagos y boletas se piden SOLO de los pedidos y cuentas de la lista (por
+ * order_id y table_session_id, en lotes de 200 ids y paginados), porque PostgREST corta en 1000 filas
+ * y antes había pedidos que se veían «sin pago» o sin boleta.
+ */
+export async function listarPedidosPeriodo(restauranteId: string, desde: string, hasta: string): Promise<{
+  pedidos: PedidoBase[]; pagos: PagoPedido[]; boletas: BoletaPedido[]; recortado: boolean;
+}> {
   const supabase = await crearClienteServidor();
-  const { data, error } = await supabase
-    .from("orders")
-    .select("id, order_number, daily_number, business_date, created_at, modality, status, customer_name, customer_phone, dining_tables(number)")
-    .eq("restaurant_id", restauranteId)
-    .order("created_at", { ascending: false })
-    .limit(30)
-    .overrideTypes<Array<{
-      id: string;
-      order_number: number;
-      daily_number?: number | null; business_date?: string | null; // US-105: número del día
-      created_at: string;
-      modality: Modalidad;
-      status: EstadoPedido;
-      customer_name: string | null;
-      customer_phone: string | null;
-      dining_tables: { number: number } | null;
-    }>, { merge: false }>();
-  if (error) {
-    console.error("listarPedidosAdmin", error.code);
+  const pedidos = await supabase.from("orders")
+      .select("id, order_number, daily_number, business_date, created_at, modality, status, customer_name, customer_phone, total, table_session_id, dining_tables(number), order_items(quantity)")
+      .eq("restaurant_id", restauranteId).gte("created_at", desde).lt("created_at", hasta)
+      .order("created_at", { ascending: false }).limit(MAX_PEDIDOS_LISTA + 1)
+      .overrideTypes<Array<{
+        id: string; order_number: number; daily_number?: number | null; business_date?: string | null; created_at: string;
+        modality: Modalidad; status: EstadoPedido; customer_name: string | null; customer_phone: string | null; total: number | string;
+        table_session_id: string | null; dining_tables: { number: number } | null; order_items: { quantity: number }[];
+      }>, { merge: false }>();
+  if (pedidos.error) {
+    console.error("listarPedidosPeriodo", pedidos.error.code);
     throw new Error("No se pudieron cargar los pedidos.");
   }
-  return data.map((fila) => ({
-    id: fila.id,
-    numero: Number(fila.daily_number ?? fila.order_number),
-    fecha: fila.business_date ?? null,
-    creadoEn: fila.created_at,
-    modalidad: fila.modality,
-    estado: fila.status,
-    mesaNumero: fila.dining_tables?.number ?? null,
-    nombre: fila.customer_name,
-    telefono: fila.customer_phone,
-  }));
+  const todas = pedidos.data ?? [];
+  const filas = todas.slice(0, MAX_PEDIDOS_LISTA);
+
+  type FilaPago = { id: string; order_id: string | null; table_session_id: string | null; method: PagoPedido["metodo"]; status: PagoPedido["estado"] };
+  type FilaBoleta = {
+    id: string; order_id: string | null; table_session_id: string | null; series: string; number: number;
+    status: BoletaPedido["estado"]; pdf_url: string | null; is_test: boolean;
+  };
+  const pagosDe = (columna: "order_id" | "table_session_id"): PaginaPorIds<FilaPago> => (lote, inicio, fin) =>
+    supabase.from("payments").select("id, order_id, table_session_id, method, status")
+      .eq("restaurant_id", restauranteId).in(columna, lote).order("id").range(inicio, fin)
+      .overrideTypes<FilaPago[], { merge: false }>();
+  const boletasDe = (columna: "order_id" | "table_session_id"): PaginaPorIds<FilaBoleta> => (lote, inicio, fin) =>
+    supabase.from("receipts").select("id, order_id, table_session_id, series, number, status, pdf_url, is_test")
+      .eq("restaurant_id", restauranteId).in(columna, lote).order("id").range(inicio, fin)
+      .overrideTypes<FilaBoleta[], { merge: false }>();
+  const pedidoIds = filas.map((f) => f.id);
+  const sesionIds = filas.map((f) => f.table_session_id);
+  let pagos: FilaPago[];
+  let boletas: FilaBoleta[];
+  try {
+    const [pagosPedido, pagosSesion, boletasPedido, boletasSesion] = await Promise.all([
+      leerPorIds(pedidoIds, pagosDe("order_id")), leerPorIds(sesionIds, pagosDe("table_session_id")),
+      leerPorIds(pedidoIds, boletasDe("order_id")), leerPorIds(sesionIds, boletasDe("table_session_id")),
+    ]);
+    pagos = sinRepetidos([...pagosPedido, ...pagosSesion]);
+    boletas = sinRepetidos([...boletasPedido, ...boletasSesion]);
+  } catch (e) {
+    console.error("listarPedidosPeriodo", (e as { codigo?: string }).codigo ?? "ERROR");
+    throw new Error("No se pudieron cargar los pedidos.");
+  }
+  return {
+    recortado: todas.length > MAX_PEDIDOS_LISTA,
+    pedidos: filas.map((f) => ({
+      id: f.id,
+      numero: Number(f.daily_number ?? f.order_number),
+      fecha: f.business_date ?? null,
+      creadoEn: f.created_at,
+      modalidad: f.modality,
+      estado: f.status,
+      mesaNumero: f.dining_tables?.number ?? null,
+      nombre: f.customer_name,
+      telefono: f.customer_phone,
+      totalCentimos: Math.round(Number(f.total) * 100),
+      unidades: f.order_items.reduce((suma, item) => suma + item.quantity, 0),
+      sesionId: f.table_session_id,
+    })),
+    pagos: pagos.map((p) => ({ orderId: p.order_id, sesionId: p.table_session_id, metodo: p.method, estado: p.status })),
+    boletas: boletas.map((b) => ({
+      orderId: b.order_id, sesionId: b.table_session_id, serie: b.series, numero: b.number,
+      estado: b.status, pdfUrl: b.pdf_url, prueba: b.is_test,
+    })),
+  };
 }
 
-export async function obtenerPedidoAdmin(restauranteId: string, pedidoId: string): Promise<PedidoAdmin | null> {
+/** US-157: la boleta del pedido (para llevar: por pedido; en mesa: la de su cuenta). */
+export async function obtenerBoletaPedido(restauranteId: string, pedidoId: string): Promise<BoletaPedido | null> {
   const supabase = await crearClienteServidor();
-  const { data, error } = await supabase
-    .from("orders")
-    .select("id, order_number, daily_number, business_date, created_at, modality, status, customer_name, customer_phone, dining_tables(number)")
-    .eq("restaurant_id", restauranteId)
-    .eq("id", pedidoId)
-    .maybeSingle()
-    .overrideTypes<{
-      id: string;
-      order_number: number;
-      daily_number?: number | null; business_date?: string | null; // US-105: número del día
-      created_at: string;
-      modality: Modalidad;
-      status: EstadoPedido;
-      customer_name: string | null;
-      customer_phone: string | null;
-      dining_tables: { number: number } | null;
-    } | null, { merge: false }>();
-  if (error) {
-    console.error("obtenerPedidoAdmin", error.code);
-    throw new Error("No se pudo cargar el pedido.");
-  }
-  if (!data) return null;
+  const pedido = await supabase.from("orders").select("table_session_id").eq("restaurant_id", restauranteId).eq("id", pedidoId).maybeSingle();
+  if (pedido.error || !pedido.data) return null;
+  const sesion = pedido.data.table_session_id as string | null;
+  const consulta = supabase.from("receipts").select("order_id, table_session_id, series, number, status, pdf_url, is_test").eq("restaurant_id", restauranteId);
+  const { data, error } = await (sesion ? consulta.eq("table_session_id", sesion) : consulta.eq("order_id", pedidoId)).maybeSingle();
+  if (error || !data) return null;
   return {
-    id: data.id,
-    numero: Number(data.daily_number ?? data.order_number),
-    fecha: data.business_date ?? null,
-    creadoEn: data.created_at,
-    modalidad: data.modality,
-    estado: data.status,
-    mesaNumero: data.dining_tables?.number ?? null,
-    nombre: data.customer_name,
-    telefono: data.customer_phone,
+    orderId: data.order_id, sesionId: data.table_session_id, serie: data.series, numero: data.number,
+    estado: data.status as BoletaPedido["estado"], pdfUrl: data.pdf_url, prueba: data.is_test,
   };
 }

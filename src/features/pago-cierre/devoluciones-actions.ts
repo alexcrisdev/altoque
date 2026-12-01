@@ -1,6 +1,7 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath, updateTag } from "next/cache";
+import { etiquetaDashboard } from "../dashboard/periodo-logica";
 import { obtenerSesion } from "../auth/sesion";
 import { registrarAccesoDenegado } from "../auth/registro-accesos";
 import { esUuid } from "../mesero/solicitud-asistida";
@@ -18,6 +19,8 @@ export async function marcarDevolucionAction(devolucionId: unknown): Promise<{ o
   if (!esUuid(devolucionId)) return { ok: false, mensaje: mensajeErrorDevolucion("REFUND_NOT_FOUND") };
   const resultado = await marcarDevolucionRealizada(devolucionId);
   if (!resultado.ok) return { ok: false, mensaje: mensajeErrorDevolucion(resultado.codigo) };
+  // US-155: una devolución cambia las cifras: se borran los números guardados del Dashboard.
+  for (const id of new Set(sesion.membresias.map((m) => m.restaurantId))) updateTag(etiquetaDashboard(id));
   revalidatePath("/caja");
   revalidatePath("/admin/pedidos", "layout");
   return { ok: true };

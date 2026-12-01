@@ -7,11 +7,12 @@ import { camara } from "@/features/plano-mesas/maqueta";
 
 type Estacion = { id: string; local: string; activo: boolean; controles: ReactNode };
 
-export function PlanoMostrador({ estaciones }: { estaciones: Estacion[] }) {
+// US-157: `abrirAlInicio` abre la ficha al cargar (viene de /admin/para-llevar → «Más opciones»).
+export function PlanoMostrador({ estaciones, abrirAlInicio = false }: { estaciones: Estacion[]; abrirAlInicio?: boolean }) {
   const [seleccion, seleccionar] = useState("");
   const [grados, girar] = useState(24);
   const [previa, mostrarPrevia] = useState(false);
-  const [abierta, abrir] = useState(false);
+  const [abierta, abrir] = useState(abrirAlInicio);
   const boton = useRef<HTMLButtonElement>(null);
   const id = useId();
   const estacion = estaciones.find(e => e.id === seleccion) ?? estaciones[0];
@@ -35,7 +36,7 @@ export function PlanoMostrador({ estaciones }: { estaciones: Estacion[] }) {
         onPointerEnter={e => { if (e.pointerType === "mouse") mostrarPrevia(true); }}
         onPointerLeave={() => mostrarPrevia(false)}
         onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) mostrarPrevia(false); }}>
-        <button ref={boton} type="button" className="estacion-retiro" aria-haspopup="dialog"
+        <button ref={boton} type="button" className="estacion-retiro" aria-haspopup="dialog" data-tour="estacion-mostrador"
           aria-label={`Mostrador de ${estacion.local}, ${estado}`} aria-describedby={previa && !abierta ? id : undefined}
           onClick={() => { mostrarPrevia(false); abrir(true); }}
           onFocus={e => { if (e.currentTarget.matches(":focus-visible")) mostrarPrevia(true); }}>

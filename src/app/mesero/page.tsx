@@ -1,11 +1,10 @@
 import { AvisoAlergia } from "../../features/pedidos/aviso-alergia";
 import { Suspense } from "react";
-import { Boton, BotonEnlace, EncabezadoPantalla, Insignia, MensajeEstado, Tarjeta } from "@/components/ui";
+import { BotonEnlace, EncabezadoPantalla, Insignia, MensajeEstado, Tarjeta } from "@/components/ui";
 import { ActualizacionAutomatica } from "@/components/actualizacion-automatica";
 import { ContenidoConservado } from "@/features/cocina/contenido-conservado";
 import { AlertasMesero } from "@/features/mesero/alertas-mesero";
 import { textoAntiguedad } from "@/features/mesero/alertas-logica";
-import { cerrarSesion } from "@/features/auth/actions";
 import { requerirPanel } from "@/features/auth/sesion";
 import { obtenerPanelMesero } from "@/features/mesero/panel-actions";
 import { agruparPorMesa, GRUPO_PARA_LLEVAR, minutosDesde, pedidosQueRequierenAtencion, resumenMesa } from "@/features/mesero/panel-logica";
@@ -13,6 +12,7 @@ import type { PedidoActivo } from "@/features/mesero/pedidos-activos";
 import { ETIQUETA_ESTADO, TONO_ESTADO } from "@/features/pedidos/estados";
 import { TEXTO_LIBERACION } from "@/features/mesero/liberacion-logica";
 import { BotonAbrirSesion, BotonCerrarSesion } from "./acciones-sesion";
+import { ToquiMesero } from "@/features/ia/toqui-mesero/toqui-mesero";
 
 const horaLima = new Intl.DateTimeFormat("es-PE", {
   hour: "2-digit", minute: "2-digit", timeZone: "America/Lima",
@@ -53,8 +53,7 @@ async function MeseroPanel() {
   const paraLlevar = grupos.get(GRUPO_PARA_LLEVAR) ?? [];
 
   return <main id="contenido-principal" className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-6">
-    <EncabezadoPantalla titulo="Panel mesero" subtitulo="Organiza la atención de mesas y pedidos activos."
-      acciones={<form action={cerrarSesion}><Boton type="submit" variante="secundario" className="boton-cerrar-sesion">Cerrar sesión</Boton></form>} />
+    <EncabezadoPantalla titulo="Panel mesero" subtitulo="Organiza la atención de mesas y pedidos activos." />
     <ActualizacionAutomatica segundos={10} />
     <div className="mesero-acciones my-5 flex flex-wrap gap-3 rounded-2xl border border-borde bg-superficie p-4">
       <BotonEnlace href="/mesero/pedido">Registrar pedido asistido</BotonEnlace>
@@ -134,6 +133,7 @@ async function MeseroPanel() {
       </section>
     </>}
     </ContenidoConservado>
+    <ToquiMesero />
   </main>;
 }
 
