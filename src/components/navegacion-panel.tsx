@@ -2,8 +2,10 @@
 
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
+import { cerrarSesion } from "@/features/auth/actions";
 import { NOMBRE_PANEL, type Panel } from "@/features/auth/permisos";
 import { Marca } from "./marca";
+import { Boton } from "./ui/boton";
 
 // US-106: cada panel muestra solo sus propios destinos.
 const destinos: Record<Panel, readonly (readonly [string, string])[]> = {
@@ -17,7 +19,10 @@ const destinos: Record<Panel, readonly (readonly [string, string])[]> = {
 
 // `paneles`: los paneles a los que entra esta cuenta. Si cubre dos puestos, ve un
 // selector solo con esos paneles; nunca enlaces a paneles ajenos.
-export function NavegacionPanel({ area, paneles = [] }: { area: Panel; paneles?: readonly Panel[] }) {
+// `conSesion`: muestra «Cerrar sesión» en todas las pantallas del panel (no hay otro botón igual).
+export function NavegacionPanel({ area, paneles = [], conSesion = false }: {
+  area: Panel; paneles?: readonly Panel[]; conSesion?: boolean;
+}) {
   const pathname = usePathname();
   const parametros = useSearchParams();
   // El modo TV conserva toda la pantalla para los pedidos.
@@ -51,6 +56,10 @@ export function NavegacionPanel({ area, paneles = [] }: { area: Panel; paneles?:
         </ul>
       </nav>}
       <span className="hidden text-xs font-medium text-texto-suave xl:block">{area === "admin" ? "Gestión del restaurante" : area === "cocina" ? "Estación de cocina" : area === "mesero" ? "Atención en sala" : "Cobros y cierre"}</span>
+      {/* Cierra la sesión de la CUENTA (no la de una mesa: esa está en la tarjeta de cada mesa del mesero). */}
+      {conSesion && <form action={cerrarSesion} aria-label="Tu cuenta" className="cerrar-sesion-panel ml-auto">
+        <Boton type="submit" variante="secundario" className="boton-cerrar-sesion">Cerrar sesión</Boton>
+      </form>}
     </div>
   </div>;
 }

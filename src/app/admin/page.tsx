@@ -1,7 +1,6 @@
 import { Suspense } from "react";
-import { Boton, BotonEnlace, EncabezadoPantalla, MensajeEstado } from "@/components/ui";
+import { BotonEnlace, EncabezadoPantalla, MensajeEstado } from "@/components/ui";
 import { ActualizacionAutomatica } from "@/components/actualizacion-automatica";
-import { cerrarSesion } from "@/features/auth/actions";
 import { consultarDashboard, type ConsultaDashboard } from "@/features/dashboard/dashboard-consultas";
 import { textoAlcance } from "@/features/dashboard/periodo-logica";
 import { PersonalizarDashboard } from "@/features/dashboard/vista/personalizar";
@@ -30,12 +29,7 @@ async function Dashboard({ searchParams }: Pick<PageProps<"/admin">, "searchPara
         <EncabezadoPantalla
           titulo="Dashboard"
           subtitulo="Ventas, pedidos y reportes de tu restaurante en un solo lugar."
-          acciones={<>
-            {csv && <BotonEnlace href={csv} variante="secundario" data-ayuda="descargar-csv">Descargar CSV</BotonEnlace>}
-            <form action={cerrarSesion}>
-              <Boton type="submit" variante="secundario" className="boton-cerrar-sesion">Cerrar sesión</Boton>
-            </form>
-          </>}
+          acciones={csv && <BotonEnlace href={csv} variante="secundario" data-ayuda="descargar-csv">Descargar CSV</BotonEnlace>}
         />
       </div>
 

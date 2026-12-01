@@ -221,6 +221,7 @@ body {
 .navegacion-oscura .enlace-panel, .navegacion-oscura .text-texto-suave { color: var(--kds-texto-suave); }
 .navegacion-oscura .enlace-panel:hover, .navegacion-oscura .enlace-panel[aria-current="page"] { background: var(--kds-superficie); color: var(--kds-texto); }
 .navegacion-oscura :focus-visible { outline-color: var(--kds-texto); }
+.cerrar-sesion-panel { flex-shrink: 0; }
 .area-gestion > main { max-width: 1280px; }
 .area-gestion > main.vista-configuracion { max-width: 900px; }
 .area-caja > main { max-width: 1200px; }
@@ -235,6 +236,9 @@ body {
 
 @media (max-width: 639px) {
   .navegacion-panel nav { flex-basis: 100%; }
+  /* «Cerrar sesión» sube a la fila del logo (a la derecha); las pestañas van debajo. */
+  .navegacion-interior > .cerrar-sesion-panel { order: 1; }
+  .navegacion-interior > nav { order: 2; }
   .area-gestion > main, .area-caja > main { padding-left: 1rem; padding-right: 1rem; }
   .superficie-formulario { padding: 1rem; }
 }

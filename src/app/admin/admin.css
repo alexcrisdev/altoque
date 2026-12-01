@@ -51,6 +51,10 @@
   .navegacion-admin .mi-restaurante { margin-top: auto; padding-top: .75rem; border-top: 1px solid var(--color-borde); }
   .navegacion-admin .mi-restaurante ~ span { margin-top: 0; }
   .navegacion-admin .mi-restaurante .enlace-panel { white-space: normal; }
+  /* «Cerrar sesión» justo debajo de «Mi restaurante → Equipo»; el texto del panel queda al final. */
+  .navegacion-admin .cerrar-sesion-panel { margin-left: 0; padding-inline: .25rem; }
+  .navegacion-admin .navegacion-interior > span { order: 1; }
+  .navegacion-admin .cerrar-sesion-panel .ui-boton { width: 100%; }
   .area-gestion > main { padding-inline: 1.5rem; }
   .area-gestion section[aria-label="Indicadores de hoy"] { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .75rem; }
 }

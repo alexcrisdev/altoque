@@ -3,12 +3,11 @@ import { prepararPlano } from "@/features/plano-mesas/preparar-plano";
 import { obtenerSalonesCaja } from "@/features/plano-mesas/actions";
 import Link from "next/link";
 import { Suspense } from "react";
-import { cerrarSesion } from "@/features/auth/actions";
 import { requerirPanel } from "@/features/auth/sesion";
 import { formatearPrecio } from "@/features/carta/formato";
 import { obtenerPanelCaja } from "@/features/pago-cierre/panel-actions";
 import { ActualizacionAutomatica } from "@/components/actualizacion-automatica";
-import { Boton, EncabezadoPantalla, Insignia, MensajeEstado } from "@/components/ui";
+import { EncabezadoPantalla, Insignia, MensajeEstado } from "@/components/ui";
 import { PanelCapturas } from "@/features/pago-cierre/panel-capturas";
 import { TotalBilletera } from "@/features/pago-cierre/total-billetera";
 import { listarDevolucionesPendientes } from "@/features/pago-cierre/devoluciones";
@@ -34,8 +33,7 @@ async function CajaPanel({ searchParams }: Pick<PageProps<"/caja">, "searchParam
 
   return (
     <main id="contenido-principal" className="mx-auto w-full max-w-3xl px-4 py-6 sm:px-6">
-      <EncabezadoPantalla titulo="Caja" subtitulo="Cobra con claridad y consulta la ocupación del salón."
-        acciones={<form action={cerrarSesion}><Boton variante="secundario" type="submit" className="boton-cerrar-sesion">Cerrar sesión</Boton></form>} />
+      <EncabezadoPantalla titulo="Caja" subtitulo="Cobra con claridad y consulta la ocupación del salón." />
       <ActualizacionAutomatica segundos={10} />
       <div className={`mt-5 grid items-start gap-4 ${puedeVerificar ? "lg:grid-cols-2" : ""}`}>
         {puedeVerificar && <div className="rounded-2xl border border-borde bg-superficie p-5 [&>section]:mt-0"><PanelCapturas restauranteId={restauranteId} /></div>}
