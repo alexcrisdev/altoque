@@ -23,6 +23,8 @@ declare
   c text := current_setting('us153.caso');
   n integer;
   ids text[];
+  v_pedido uuid;
+  v_rating uuid;
 begin
   if c in ('rls_admin', 'rls_otro', 'rls_mesero', 'escritura', 'funciones') then
     perform set_config('request.jwt.claim.sub', (select id::text from auth.users where email = case c
@@ -122,6 +124,44 @@ begin
       raise exception 'Con muchos restaurantes no devolvió las opiniones propias en orden: %', ids;
     end if;
     if exists (select 1 from unnest(ids) x where x like 'us153-hnsw-b%') then raise exception 'Mezcló restaurantes: %', ids; end if;
+
+  elsif c = 'omitidos' then
+    -- Revisión Sprint 12: un comentario que queda vacío al limpiarlo se marca (solo su id) y ya no
+    -- vuelve en comentarios_sin_indexar_ia. Calificación temporal sobre un pedido de la Cevichería.
+    select o.id into v_pedido from public.orders o
+    where o.restaurant_id = '10000000-0000-0000-0000-000000000001' and o.customer_name is null
+      and not exists (select 1 from public.order_ratings r where r.order_id = o.id)
+      and not exists (select 1 from public.order_items oi where oi.order_id = o.id and oi.observation is not null)
+    limit 1;
+    if v_pedido is null then raise exception 'No hay un pedido local para la prueba'; end if;
+    insert into public.order_ratings (restaurant_id, order_id, service_stars, waiter_stars, comment)
+    values ('10000000-0000-0000-0000-000000000001', v_pedido, 4, 4, E'  ') returning id into v_rating;
+
+    -- El navegador no marca ni lee omitidos.
+    perform set_config('request.jwt.claim.sub', (select id::text from auth.users where email = 'admin@demo.altoque.pe'), true);
+    set local role authenticated;
+    begin
+      perform public.omitir_comentarios_ia('10000000-0000-0000-0000-000000000001', array[v_rating]);
+      raise exception 'Un usuario del panel pudo marcar omitidos';
+    exception when insufficient_privilege then null;
+    end;
+    begin
+      perform 1 from public.ai_comentarios_omitidos limit 1;
+      raise exception 'Un usuario del panel pudo leer los omitidos';
+    exception when insufficient_privilege then null;
+    end;
+
+    set local role service_role;
+    if not exists (select 1 from public.comentarios_sin_indexar_ia('10000000-0000-0000-0000-000000000001', 50) x where x.rating_id = v_rating) then
+      raise exception 'La calificación de prueba no aparece como pendiente';
+    end if;
+    -- Otro restaurante no puede marcarla.
+    if public.omitir_comentarios_ia('10000000-0000-0000-0000-000000000002', array[v_rating]) <> 0 then raise exception 'Marcó una calificación ajena'; end if;
+    if public.omitir_comentarios_ia('10000000-0000-0000-0000-000000000001', array[v_rating]) <> 1 then raise exception 'No marcó la calificación'; end if;
+    if public.omitir_comentarios_ia('10000000-0000-0000-0000-000000000001', array[v_rating]) <> 0 then raise exception 'La marcó dos veces'; end if;
+    if exists (select 1 from public.comentarios_sin_indexar_ia('10000000-0000-0000-0000-000000000001', 50) x where x.rating_id = v_rating) then
+      raise exception 'El comentario omitido volvió como pendiente';
+    end if;
 
   elsif c = 'guardar' then
     set local role service_role;
