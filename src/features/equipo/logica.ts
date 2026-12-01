@@ -195,6 +195,7 @@ const ERRORES_BASE: Readonly<Record<string, string>> = {
   INVALID_REASON: `El motivo puede tener hasta ${MOTIVO_MAX} caracteres.`,
   NO_CHANGE: "Esa persona ya estaba así. Recarga la página.",
   INACTIVE: "Primero reactiva a esa persona.",
+  ACCOUNT_EXISTS: "Ese correo ya tiene una cuenta en AlToque. Por ahora solo puedes invitar correos nuevos.",
 };
 
 // Traduce el código que devuelve la base (mensaje de la excepción) a un texto para el dueño.

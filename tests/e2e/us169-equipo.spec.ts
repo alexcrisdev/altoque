@@ -106,6 +106,23 @@ test("US-169: invitar a un mesero con enlace, crear contraseña, desactivar y re
   await expect(fila).toContainText("Desactivado");
 });
 
+test("US-169: invitar un correo que ya tiene cuenta no la agrega al equipo", async ({ page }) => {
+  await page.goto("/login");
+  await iniciarSesion(page, "dueno"); // dueño de la Pollería
+  await page.goto("/admin/equipo");
+  await page.getByRole("button", { name: "+ Invitar persona" }).click();
+  const panel = page.getByRole("dialog", { name: "Invitar a una persona" });
+  // La cuenta demo del mesero ya existe (trabaja en otro restaurante).
+  await panel.getByRole("textbox", { name: "Nombre" }).fill("Cuenta ajena");
+  await panel.getByRole("textbox", { name: "Correo" }).fill("mesero@demo.altoque.pe");
+  await panel.getByRole("combobox", { name: "Rol" }).selectOption("WAITER");
+  await panel.getByRole("button", { name: "Invitar" }).click();
+  await expect(panel.getByText("Ese correo ya tiene una cuenta en AlToque. Por ahora solo puedes invitar correos nuevos.")).toBeVisible();
+  await expect(panel.getByRole("textbox", { name: "Enlace de acceso" })).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByRole("row", { name: /mesero@demo\.altoque\.pe/ })).toHaveCount(0);
+});
+
 test("US-169: el admin no ve botones sobre el dueño ni sobre sí mismo", async ({ page }) => {
   await page.goto("/login");
   await iniciarSesion(page, "admin");
