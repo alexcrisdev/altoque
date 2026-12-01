@@ -14,6 +14,8 @@ export const SUGERENCIAS_TOQUI_ADMIN = [
   "¿Qué se agotó?",
   "¿Cuánto debo preparar mañana?",
   "¿De qué se quejan mis clientes?", // US-153: base vectorial de opiniones
+  "¿Qué productos tengo en la carta?", // US-170: foto del panel (solo lectura)
+  "¿Qué mesas están abiertas ahora?",
 ];
 
 export async function ToquiAdmin() {
