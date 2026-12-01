@@ -80,6 +80,28 @@ número libre en Nubefact para la serie **BBB1**. No asumir que es 1 por no habe
 emitido desde AlToque, ni copiar el correlativo de las pruebas locales.
 Configurar la serie antes del primer pago que vaya a emitir boleta.
 
+### Compartir BBB1 entre restaurantes DEMO
+
+Si los restaurantes emiten desde la misma cuenta DEMO de Nubefact y solo tienen
+habilitada BBB1, aplicar `20261201190000_us088_correlativo_compartido.sql`. La
+migración agrega la opción de compartir el contador. La activación se hace
+aparte en el Supabase que usa el desplegado.
+
+1. Coordinar una pausa en la emisión de esa serie. Confirmar el próximo número
+   libre en Nubefact y verificar que quede por encima de los números ya
+   reservados en AlToque para esa cuenta y serie, incluso los pendientes.
+2. En una sola transacción, crear en `receipt_shared_counters` una fila con
+   `account_key = 'nubefact-demo'` (una etiqueta, no un secreto), `series = 'BBB1'`
+   y el `next_number` verificado. Vincular en `receipt_series` los IDs de los dos
+   restaurantes a esa etiqueta mediante `shared_account_key`. La fila nueva del
+   segundo restaurante debe tener `series = 'BBB1'`, `is_test = true` y un
+   `next_number` válido. Con el vínculo activo, solo se usa el contador
+   de `receipt_shared_counters`. El próximo número se consulta en esa tabla.
+3. Reanudar la emisión y comprobar que ambos restaurantes usan esa misma fila.
+   Para pagos confirmados sin reserva, recuperarla sobre el pago existente con
+   el contador compartido y reenviar el aviso firmado. Activar la serie no
+   reprocesa los pagos anteriores.
+
 No se reservan boletas sin correo confirmado de la cuenta, sin configuración,
 con serie agotada, con importe cero o desde S/ 700.
 El cobro sigue funcionando. No se incluye emisión con DNI/RUC, factura,
