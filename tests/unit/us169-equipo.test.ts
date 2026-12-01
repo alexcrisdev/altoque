@@ -157,8 +157,19 @@ describe("US-169 · enlaces de acceso", () => {
     expect(entroConEnlace([{ method: "otp", timestamp: seg - 2 * 3600 }], ahora)).toBe(false);
     expect(entroConEnlace([{ method: "password", timestamp: seg }], ahora)).toBe(false);
     expect(entroConEnlace([{ method: "oauth", timestamp: seg }], ahora)).toBe(false);
-    expect(entroConEnlace(["otp"], ahora)).toBe(true);
     expect(entroConEnlace(undefined, ahora)).toBe(false);
+  });
+
+  it("revisión Sprint 12: sin la hora de entrada el enlace no sirve (la ventana de 1 hora sí vence)", () => {
+    const ahora = Date.UTC(2026, 11, 1, 12);
+    const seg = ahora / 1000;
+    expect(entroConEnlace(["otp"], ahora)).toBe(false);
+    expect(entroConEnlace([{ method: "otp" }], ahora)).toBe(false);
+    expect(entroConEnlace([{ method: "recovery", timestamp: Number.NaN }], ahora)).toBe(false);
+    expect(entroConEnlace([{ method: "otp", timestamp: seg - 59 * 60 }], ahora)).toBe(true);
+    expect(entroConEnlace([{ method: "otp", timestamp: seg - 61 * 60 }], ahora)).toBe(false);
+    // Una hora en el futuro tampoco (reloj adelantado o dato alterado).
+    expect(entroConEnlace([{ method: "otp", timestamp: seg + 3600 }], ahora)).toBe(false);
   });
 });
 
