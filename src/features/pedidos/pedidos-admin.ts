@@ -117,7 +117,7 @@ export async function listarPedidosPeriodo(restauranteId: string, desde: string,
     pagos = sinRepetidos([...pagosPedido, ...pagosSesion]);
     boletas = sinRepetidos([...boletasPedido, ...boletasSesion]);
   } catch (e) {
-    console.error("listarPedidosPeriodo", e instanceof Error ? e.message : "ERROR");
+    console.error("listarPedidosPeriodo", (e as { codigo?: string }).codigo ?? "ERROR");
     throw new Error("No se pudieron cargar los pedidos.");
   }
   return {

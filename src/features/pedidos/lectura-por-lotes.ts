@@ -21,7 +21,8 @@ export async function leerLoteCompleto<T>(lote: string[], pagina: PaginaPorIds<T
   const filas: T[] = [];
   for (let desde = 0; ; desde += tamano) {
     const { data, error } = await pagina(lote, desde, desde + tamano - 1);
-    if (error) throw new Error(error.code ?? "ERROR");
+    // Solo el código de la base (nunca su mensaje): se puede registrar sin datos sensibles.
+    if (error) throw Object.assign(new Error("No se pudo leer por lotes."), { codigo: error.code ?? "ERROR" });
     filas.push(...(data ?? []));
     if ((data ?? []).length < tamano) return filas;
   }

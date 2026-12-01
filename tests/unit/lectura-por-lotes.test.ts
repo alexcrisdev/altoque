@@ -58,7 +58,7 @@ describe("lectura por lotes", () => {
     expect(llamadas).toEqual([]);
     await leerPorIds(["a", "a", null, "b"], baseSimulada([], llamadas));
     expect(llamadas).toEqual([{ lote: 2, desde: 0 }]);
-    await expect(leerPorIds(["a"], async () => ({ data: null, error: { code: "57014" } }))).rejects.toThrow("57014");
+    await expect(leerPorIds(["a"], async () => ({ data: null, error: { code: "57014" } }))).rejects.toMatchObject({ codigo: "57014" });
   });
 
   it("un pago que llegó por el pedido y por la cuenta se cuenta una vez", () => {
