@@ -60,6 +60,10 @@ export function mensajeErrorEstado(codigo: string): string {
     INVALID_REASON: "El motivo no puede superar los 200 caracteres.",
     ACCOUNT_CLOSED: "La cuenta de esta mesa ya se cerró: el pedido no se puede cambiar.",
     PAID_ORDER_ADMIN_ONLY: "Este pedido ya está pagado: solo el dueño o el admin pueden cancelarlo, desde Administración.",
+    // US-164 (revisión Sprint 12): códigos de cambiar_estado_linea_cocina y del trigger de líneas.
+    ORDER_AWAITS_PAYMENT: "Este pedido aún no está pagado: cóbralo antes de entregar.",
+    ORDER_ITEM_NOT_FOUND: "Ese plato ya no existe en el pedido; recarga.",
+    ORDER_PARTIALLY_PROCESSED: "Parte del pedido ya se preparó o entregó; no se puede modificar.",
   };
   return mensajes[codigo] ?? "No se pudo actualizar el estado del pedido. Intenta de nuevo.";
 }
