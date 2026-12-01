@@ -89,6 +89,40 @@ begin
     select array_agg(source_id) into ids from public.buscar_fragmentos_ia('10000000-0000-0000-0000-000000000002', 'MANUAL', current_setting('us153.e1')::extensions.vector, 10, 0);
     if not ('manual:us153-prueba' = any (ids)) then raise exception 'No encontró el manual'; end if;
 
+  elsif c = 'busqueda_hnsw' then
+    -- Revisión Sprint 12: 300 opiniones de la Pollería MÁS parecidas a la pregunta (similitud ~1) que
+    -- 3 de la Cevichería (~0,95). Con el índice HNSW (40 vecinos) y el filtro después, la Cevichería
+    -- quedaba vacía.
+    insert into public.ai_fragments (restaurant_id, source, source_id, content, embedding)
+    select '10000000-0000-0000-0000-000000000001'::uuid, 'REVIEW', 'us153-hnsw-a' || i, 'Parecida ' || i,
+           ('[' || array_to_string(array_cat(array[0.0, 0.2 + i * 0.05, 1.0]::float8[], array_fill(0.0::float8, array[381])), ',') || ']')::extensions.vector
+    from generate_series(1, 3) i;
+    insert into public.ai_fragments (restaurant_id, source, source_id, content, embedding)
+    select '10000000-0000-0000-0000-000000000002'::uuid, 'REVIEW', 'us153-hnsw-b' || i, 'Cerca ' || i,
+           ('[' || array_to_string(array_cat(array[0.0, 0.0, 1.0, i / 1000.0]::float8[], array_fill(0.0::float8, array[380])), ',') || ']')::extensions.vector
+    from generate_series(1, 300) i;
+    perform set_config('us153.q', '[' || array_to_string(array_cat(array[0.0, 0.0, 1.0]::float8[], array_fill(0.0::float8, array[381])), ',') || ']', true);
+    -- Obliga a usar el índice HNSW (el único que da el orden por distancia).
+    perform set_config('enable_sort', 'off', true);
+    perform set_config('enable_seqscan', 'off', true);
+    set local role service_role;
+    -- Precondición: sin iterative scan, la consulta de antes no encuentra nada de la Cevichería.
+    perform set_config('hnsw.iterative_scan', 'off', true);
+    select count(*) into n from (
+      select f.id from public.ai_fragments f
+      where f.source = 'REVIEW' and f.restaurant_id = '10000000-0000-0000-0000-000000000001'
+      order by f.embedding operator(extensions.<=>) current_setting('us153.q')::extensions.vector limit 10) s;
+    if n <> 0 then raise exception 'La prueba no reproduce el problema (sin iterative scan encontró %)', n; end if;
+    -- La función activa el iterative scan por su cuenta y devuelve las del propio restaurante, en orden.
+    select array_agg(source_id order by orden) into ids from (
+      select source_id, row_number() over () as orden
+      from public.buscar_fragmentos_ia('10000000-0000-0000-0000-000000000001', 'REVIEW', current_setting('us153.q')::extensions.vector, 10, -1)
+    ) r;
+    if ids[1:3] is distinct from array['us153-hnsw-a1', 'us153-hnsw-a2', 'us153-hnsw-a3'] then
+      raise exception 'Con muchos restaurantes no devolvió las opiniones propias en orden: %', ids;
+    end if;
+    if exists (select 1 from unnest(ids) x where x like 'us153-hnsw-b%') then raise exception 'Mezcló restaurantes: %', ids; end if;
+
   elsif c = 'guardar' then
     set local role service_role;
     begin
